@@ -33,15 +33,18 @@ class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             _uiState.update { it.copy(messages = it.messages + ChatMessage("assistant", "")) }
             val sb = StringBuilder()
-            backend.generate(prompt).collect { token ->
-                sb.append(token)
-                _uiState.update { st ->
-                    val msgs = st.messages.toMutableList()
-                    msgs[msgs.lastIndex] = ChatMessage("assistant", sb.toString())
-                    st.copy(messages = msgs)
+            try {
+                backend.generate(prompt).collect { token ->
+                    sb.append(token)
+                    _uiState.update { st ->
+                        val msgs = st.messages.toMutableList()
+                        msgs[msgs.lastIndex] = ChatMessage("assistant", sb.toString())
+                        st.copy(messages = msgs)
+                    }
                 }
+            } finally {
+                _uiState.update { it.copy(generating = false) }
             }
-            _uiState.update { it.copy(generating = false) }
         }
     }
 }
