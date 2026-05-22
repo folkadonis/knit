@@ -20,6 +20,15 @@ class DownloadPreCheckTest {
         assertThat(r).isEqualTo(DownloadPreCheck.Result.Allowed)
     }
 
+    @Test fun `allows at exact boundary where free equals needed`() {
+        // needed = 1_000_000_000 * 1.2 = 1_200_000_000; free == needed must be allowed (pins < not <=)
+        val r = DownloadPreCheck.evaluate(
+            fileSizeBytes = 1_000_000_000, freeBytes = 1_200_000_000,
+            onWifi = true, wifiOnly = true,
+        )
+        assertThat(r).isEqualTo(DownloadPreCheck.Result.Allowed)
+    }
+
     @Test fun `blocks on mobile data when wifi-only enabled`() {
         val r = DownloadPreCheck.evaluate(
             fileSizeBytes = 1_000_000_000, freeBytes = 5_000_000_000,
