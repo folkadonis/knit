@@ -19,4 +19,4 @@ data class ModelSpec(
 )
 
 @Serializable
-data class CatalogRoot(val models: List<ModelSpec>)
+internal data class CatalogRoot(val models: List<ModelSpec>)
