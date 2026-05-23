@@ -26,10 +26,25 @@ class ChatViewModelTest {
 
     @Test fun `accumulates streamed tokens into the assistant message`() = runTest {
         val vm = ChatViewModel(fakeBackend)
+        vm.setAgent(agentId = "test", systemPrompt = "You are a test.")
         vm.send("hi")
         advanceUntilIdle()
         val last = vm.uiState.value.messages.last()
         assertThat(last.role).isEqualTo("assistant")
         assertThat(last.content).isEqualTo("Hello!")
+    }
+
+    @Test fun `histories are isolated per agent`() = runTest {
+        val vm = ChatViewModel(fakeBackend)
+        vm.setAgent("a", "prompt-a")
+        vm.send("hello a")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.messages).hasSize(2) // user + assistant
+
+        vm.setAgent("b", "prompt-b")
+        assertThat(vm.uiState.value.messages).isEmpty()
+
+        vm.setAgent("a", "prompt-a")
+        assertThat(vm.uiState.value.messages).hasSize(2) // agent a's history restored
     }
 }

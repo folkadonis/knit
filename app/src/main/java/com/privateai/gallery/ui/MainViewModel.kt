@@ -3,6 +3,8 @@ package com.privateai.gallery.ui
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.privateai.gallery.agent.AgentCatalog
+import com.privateai.gallery.agent.AgentSpec
 import com.privateai.gallery.inference.InferenceBackend
 import com.privateai.gallery.inference.InferenceService
 import com.privateai.gallery.model.ModelCatalog
@@ -29,7 +31,10 @@ sealed interface AppState {
     data class ChoosingModel(val models: List<ModelSpec>, val downloadedIds: Set<String>) : AppState
     data class Downloading(val percent: Int, val downloadedBytes: Long, val totalBytes: Long) : AppState
     data object LoadingModel : AppState
-    data object Ready : AppState
+    /** Model loaded; user is picking which agent (persona) to talk to. */
+    data class ChoosingAgent(val agents: List<AgentSpec>) : AppState
+    /** Model loaded and an agent is active; the chat screen is shown. */
+    data class Chatting(val agent: AgentSpec) : AppState
     data class Error(val message: String) : AppState
 }
 
@@ -47,6 +52,8 @@ class MainViewModel @Inject constructor(
     // Catalog entries that point at a real (non-placeholder) download URL.
     private val availableModels: List<ModelSpec> =
         ModelCatalog.loadFromAssets(context).filter { !it.downloadUrl.contains("REPLACE") }
+
+    private val availableAgents: List<AgentSpec> = AgentCatalog.loadFromAssets(context)
 
     // The currently selected model. Null until the user picks one (or a persisted
     // selection is restored on init).
@@ -121,8 +128,8 @@ class MainViewModel @Inject constructor(
     }
 
     /**
-     * Unloads the current model and returns to the picker. Keeps the foreground
-     * service alive (the process must stay up so the next model can load).
+     * Unloads the current model and returns to the model picker. Keeps the
+     * foreground service alive (the process must stay up so the next model can load).
      */
     fun switchModel() {
         downloadJob?.cancel()
@@ -134,6 +141,16 @@ class MainViewModel @Inject constructor(
             }
             _state.value = AppState.ChoosingModel(availableModels, downloadedIds())
         }
+    }
+
+    /** Activates an agent and shows the chat screen. */
+    fun selectAgent(agent: AgentSpec) {
+        _state.value = AppState.Chatting(agent)
+    }
+
+    /** Returns to the agent picker without unloading the model. */
+    fun backToAgents() {
+        _state.value = AppState.ChoosingAgent(availableAgents)
     }
 
     /** Downloads the model (resumable), then loads it. */
@@ -227,7 +244,7 @@ class MainViewModel @Inject constructor(
                 if (backend.isLoaded()) backend.unload()
                 backend.load(fileFor(spec).absolutePath, spec.contextLength)
             }
-            _state.value = AppState.Ready
+            _state.value = AppState.ChoosingAgent(availableAgents)
             // The model is now loaded in-process. Start the foreground service exactly
             // once to keep this process (and the model) alive across backgrounding.
             // This runs while the user is actively on screen, so the Android 12+

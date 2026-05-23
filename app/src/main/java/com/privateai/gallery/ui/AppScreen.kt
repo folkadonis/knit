@@ -23,8 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
-import com.privateai.gallery.model.ModelSpec
 import com.privateai.gallery.ui.chat.ChatScreen
 import com.privateai.gallery.ui.chat.ChatViewModel
 
@@ -91,24 +91,77 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
             }
         }
 
-        is AppState.Ready -> {
+        is AppState.ChoosingAgent -> {
             val chatViewModel: ChatViewModel = hiltViewModel()
+            Column(
+                modifier = Modifier.fillMaxSize().padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Choose an agent", style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            viewModel.currentModelName ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    TextButton(onClick = {
+                        chatViewModel.clearAll()
+                        viewModel.switchModel()
+                    }) { Text("Switch model") }
+                }
+                s.agents.forEach { agent ->
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { viewModel.selectAgent(agent) },
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                agent.icon,
+                                style = MaterialTheme.typography.headlineMedium,
+                                modifier = Modifier.padding(end = 16.dp),
+                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(agent.name, style = MaterialTheme.typography.titleMedium)
+                                Text(agent.description, style = MaterialTheme.typography.bodySmall)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        is AppState.Chatting -> {
+            val chatViewModel: ChatViewModel = hiltViewModel()
+            // Switch ChatViewModel to this agent's conversation whenever the active
+            // agent changes (the same composable instance is reused across switches).
+            LaunchedEffect(s.agent.agentId) {
+                chatViewModel.setAgent(s.agent.agentId, s.agent.systemPrompt)
+            }
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        viewModel.currentModelName ?: "Model",
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.weight(1f),
+                        s.agent.icon,
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(end = 12.dp),
                     )
-                    TextButton(onClick = {
-                        chatViewModel.clear()
-                        viewModel.switchModel()
-                    }) {
-                        Text("Switch model")
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(s.agent.name, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            viewModel.currentModelName ?: "",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
+                    TextButton(onClick = { viewModel.backToAgents() }) { Text("Agents") }
                 }
                 Box(modifier = Modifier.weight(1f)) {
                     ChatScreen()

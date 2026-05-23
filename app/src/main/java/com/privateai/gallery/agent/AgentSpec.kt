@@ -1,0 +1,16 @@
+package com.privateai.gallery.agent
+
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+
+@Serializable
+data class AgentSpec(
+    @SerialName("agent_id") val agentId: String,
+    val name: String,
+    val description: String,
+    val icon: String,
+    @SerialName("system_prompt") val systemPrompt: String,
+)
+
+@Serializable
+internal data class AgentCatalogRoot(val agents: List<AgentSpec>)

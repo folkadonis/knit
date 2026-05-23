@@ -14,46 +14,75 @@ import javax.inject.Inject
 data class ChatMessage(val role: String, val content: String)
 data class ChatUiState(val messages: List<ChatMessage> = emptyList(), val generating: Boolean = false)
 
+/**
+ * Holds a separate in-memory conversation per agent for the lifetime of the
+ * process. Switching agents within a session restores that agent's history;
+ * histories are lost when the app/process dies (persistence is a later plan).
+ */
 @HiltViewModel
 class ChatViewModel @Inject constructor(
     private val backend: InferenceBackend,
 ) : ViewModel() {
+
+    private val histories = mutableMapOf<String, MutableList<ChatMessage>>()
+    private var currentAgentId: String? = null
+    private var currentSystemPrompt: String = "You are a helpful assistant."
+
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
-    /** Resets the conversation. Used when switching models. */
-    fun clear() {
+    /** Activates an agent. Restores its prior history (or starts an empty one). */
+    fun setAgent(agentId: String, systemPrompt: String) {
+        currentAgentId = agentId
+        currentSystemPrompt = systemPrompt
+        val history = histories.getOrPut(agentId) { mutableListOf() }
+        _uiState.value = ChatUiState(messages = history.toList())
+    }
+
+    /** Clears ALL agent histories. Used when the model is unloaded/switched. */
+    fun clearAll() {
+        histories.clear()
+        currentAgentId = null
         _uiState.value = ChatUiState()
     }
 
     fun send(text: String) {
+        val agentId = currentAgentId ?: return
+        val history = histories.getOrPut(agentId) { mutableListOf() }
+
         // Rolling window: only the most recent turns are re-fed to the model so the
         // prompt stays within the context/batch limits. Older turns remain visible
-        // in the UI but are dropped from the prompt. (Without this, a long chat grows
-        // the prompt until it exceeds the model context and replies come back empty.)
-        val priorTurns = _uiState.value.messages
-            .map { it.role to it.content }
-            .takeLast(MAX_HISTORY_TURNS)
-        _uiState.update { it.copy(messages = it.messages + ChatMessage("user", text), generating = true) }
+        // in the UI but are dropped from the prompt.
+        val priorTurns = history.map { it.role to it.content }.takeLast(MAX_HISTORY_TURNS)
+
+        history += ChatMessage("user", text)
+        _uiState.value = ChatUiState(messages = history.toList(), generating = true)
+
         val prompt = buildChatMlPrompt(
-            systemPrompt = "You are a helpful assistant.",
+            systemPrompt = currentSystemPrompt,
             history = priorTurns,
             userMessage = text,
         )
+
         viewModelScope.launch {
-            _uiState.update { it.copy(messages = it.messages + ChatMessage("assistant", "")) }
+            history += ChatMessage("assistant", "")
+            val assistantIndex = history.size - 1
+            _uiState.value = ChatUiState(messages = history.toList(), generating = true)
             val sb = StringBuilder()
             try {
                 backend.generate(prompt).collect { token ->
                     sb.append(token)
-                    _uiState.update { st ->
-                        val msgs = st.messages.toMutableList()
-                        msgs[msgs.lastIndex] = ChatMessage("assistant", sb.toString())
-                        st.copy(messages = msgs)
+                    history[assistantIndex] = ChatMessage("assistant", sb.toString())
+                    // Guard against the user switching agents mid-stream: only push
+                    // updates if this is still the active agent's history.
+                    if (currentAgentId == agentId) {
+                        _uiState.update { it.copy(messages = history.toList()) }
                     }
                 }
             } finally {
-                _uiState.update { it.copy(generating = false) }
+                if (currentAgentId == agentId) {
+                    _uiState.update { it.copy(generating = false) }
+                }
             }
         }
     }
@@ -61,12 +90,6 @@ class ChatViewModel @Inject constructor(
     /**
      * Builds a Qwen ChatML prompt. The vendored llama.cpp wrapper tokenizes the raw
      * string with no chat template, so the ChatML markers must be supplied here.
-     *
-     * Format:
-     *   <|im_start|>system\n{system}<|im_end|>\n
-     *   (for each prior turn) <|im_start|>{role}\n{content}<|im_end|>\n
-     *   <|im_start|>user\n{userMessage}<|im_end|>\n
-     *   <|im_start|>assistant\n
      */
     private fun buildChatMlPrompt(
         systemPrompt: String,
@@ -84,7 +107,6 @@ class ChatViewModel @Inject constructor(
     }
 
     private companion object {
-        // Most recent role/content turns re-fed to the model each request.
         const val MAX_HISTORY_TURNS = 6
     }
 }
