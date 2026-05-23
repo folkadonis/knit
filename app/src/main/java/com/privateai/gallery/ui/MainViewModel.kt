@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.privateai.gallery.inference.InferenceBackend
+import com.privateai.gallery.inference.InferenceService
 import com.privateai.gallery.model.ModelCatalog
 import com.privateai.gallery.model.ModelSpec
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -50,6 +51,10 @@ class MainViewModel @Inject constructor(
         get() = File(context.filesDir, "models/${modelSpec.modelId}.gguf")
 
     private var downloadJob: Job? = null
+
+    // Guards against starting the foreground service more than once if the flow
+    // re-reaches Ready (e.g. retry/recheck while a model is already loaded).
+    private var serviceStarted = false
 
     init {
         checkModel()
@@ -156,10 +161,28 @@ class MainViewModel @Inject constructor(
                 }
             }
             _state.value = AppState.Ready
+            // The model is now loaded in-process. Start the foreground service exactly
+            // once to keep this process (and the model) alive across backgrounding.
+            // This runs while the user is actively on screen, so the Android 12+
+            // background-FGS-start restriction does not apply.
+            if (!serviceStarted) {
+                InferenceService.start(context)
+                serviceStarted = true
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             _state.value = AppState.Error(e.message ?: "Failed to load model")
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        // ViewModel is cleared only when the app is truly finished (not on
+        // backgrounding), so stopping the service here is the correct teardown.
+        if (serviceStarted) {
+            InferenceService.stop(context)
+            serviceStarted = false
         }
     }
 }
