@@ -26,7 +26,7 @@ import javax.inject.Inject
 /** Top-level application state driving the first-launch download/load/chat flow. */
 sealed interface AppState {
     data object CheckingModel : AppState
-    data object NeedsDownload : AppState
+    data class ChoosingModel(val models: List<ModelSpec>, val downloadedIds: Set<String>) : AppState
     data class Downloading(val percent: Int, val downloadedBytes: Long, val totalBytes: Long) : AppState
     data object LoadingModel : AppState
     data object Ready : AppState
@@ -42,13 +42,37 @@ class MainViewModel @Inject constructor(
     private val _state = MutableStateFlow<AppState>(AppState.CheckingModel)
     val state: StateFlow<AppState> = _state.asStateFlow()
 
-    // First catalog entry is the default model.
-    private val modelSpec: ModelSpec = ModelCatalog.loadFromAssets(context).first()
+    private val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
 
-    val modelDisplayName: String get() = modelSpec.displayName
+    // Catalog entries that point at a real (non-placeholder) download URL.
+    private val availableModels: List<ModelSpec> =
+        ModelCatalog.loadFromAssets(context).filter { !it.downloadUrl.contains("REPLACE") }
 
-    private val modelFile: File
-        get() = File(context.filesDir, "models/${modelSpec.modelId}.gguf")
+    // The currently selected model. Null until the user picks one (or a persisted
+    // selection is restored on init).
+    private var modelSpec: ModelSpec? = null
+
+    /** Display name of the currently selected/loaded model, for the chat top bar. */
+    val currentModelName: String? get() = modelSpec?.displayName
+
+    private fun fileFor(spec: ModelSpec): File =
+        File(context.filesDir, "models/${spec.modelId}.gguf")
+
+    private val modelFile: File?
+        get() = modelSpec?.let { fileFor(it) }
+
+    private fun savedModelId(): String? = prefs.getString("selected_model_id", null)
+
+    private fun persistModelId(id: String) {
+        prefs.edit().putString("selected_model_id", id).apply()
+    }
+
+    /** Ids of available models whose target file is fully downloaded (length matches). */
+    private fun downloadedIds(): Set<String> =
+        availableModels.filter { spec ->
+            val f = fileFor(spec)
+            f.exists() && f.length() == spec.fileSizeBytes
+        }.map { it.modelId }.toSet()
 
     private var downloadJob: Job? = null
 
@@ -67,17 +91,54 @@ class MainViewModel @Inject constructor(
         downloadJob?.cancel()
         _state.value = AppState.CheckingModel
         viewModelScope.launch {
-            val file = modelFile
-            if (file.exists() && file.length() == modelSpec.fileSizeBytes) {
+            val savedId = savedModelId()
+            val saved = availableModels.firstOrNull { it.modelId == savedId }
+            val savedFile = saved?.let { fileFor(it) }
+            if (saved != null && savedFile != null &&
+                savedFile.exists() && savedFile.length() == saved.fileSizeBytes
+            ) {
+                modelSpec = saved
                 loadModel()
             } else {
-                _state.value = AppState.NeedsDownload
+                _state.value = AppState.ChoosingModel(availableModels, downloadedIds())
             }
+        }
+    }
+
+    /**
+     * Picks a model. Persists the selection. If the file is already downloaded it
+     * loads immediately; otherwise it starts the download (which loads on completion).
+     */
+    fun selectModel(spec: ModelSpec) {
+        modelSpec = spec
+        persistModelId(spec.modelId)
+        val file = fileFor(spec)
+        if (file.exists() && file.length() == spec.fileSizeBytes) {
+            viewModelScope.launch { loadModel() }
+        } else {
+            startDownload()
+        }
+    }
+
+    /**
+     * Unloads the current model and returns to the picker. Keeps the foreground
+     * service alive (the process must stay up so the next model can load).
+     */
+    fun switchModel() {
+        downloadJob?.cancel()
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { backend.unload() }
+            } catch (e: Exception) {
+                // Ignore unload failures; we're discarding the model anyway.
+            }
+            _state.value = AppState.ChoosingModel(availableModels, downloadedIds())
         }
     }
 
     /** Downloads the model (resumable), then loads it. */
     fun startDownload() {
+        if (modelSpec == null) return
         if (downloadJob?.isActive == true) return
         downloadJob = viewModelScope.launch {
             try {
@@ -92,9 +153,10 @@ class MainViewModel @Inject constructor(
     }
 
     private suspend fun downloadResumable() {
-        val dest = modelFile
+        val spec = modelSpec ?: return
+        val dest = fileFor(spec)
         dest.parentFile?.mkdirs()
-        val total = modelSpec.fileSizeBytes
+        val total = spec.fileSizeBytes
         var existing = if (dest.exists()) dest.length() else 0L
         if (existing > total) {
             // Corrupt/oversized partial — start over.
@@ -109,7 +171,7 @@ class MainViewModel @Inject constructor(
             totalBytes = total,
         )
 
-        val conn = (URL(modelSpec.downloadUrl).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(spec.downloadUrl).openConnection() as HttpURLConnection).apply {
             if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
             connectTimeout = 30_000
             readTimeout = 30_000
@@ -153,12 +215,17 @@ class MainViewModel @Inject constructor(
     }
 
     private suspend fun loadModel() {
+        val spec = modelSpec ?: run {
+            _state.value = AppState.ChoosingModel(availableModels, downloadedIds())
+            return
+        }
         _state.value = AppState.LoadingModel
         try {
             withContext(Dispatchers.IO) {
-                if (!backend.isLoaded()) {
-                    backend.load(modelFile.absolutePath, modelSpec.contextLength)
-                }
+                // Always unload first: when switching models, the backend may still
+                // hold the previous one and load() would silently keep using it.
+                if (backend.isLoaded()) backend.unload()
+                backend.load(fileFor(spec).absolutePath, spec.contextLength)
             }
             _state.value = AppState.Ready
             // The model is now loaded in-process. Start the foreground service exactly

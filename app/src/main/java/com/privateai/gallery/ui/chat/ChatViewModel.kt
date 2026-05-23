@@ -21,6 +21,11 @@ class ChatViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
+    /** Resets the conversation. Used when switching models. */
+    fun clear() {
+        _uiState.value = ChatUiState()
+    }
+
     fun send(text: String) {
         // Rolling window: only the most recent turns are re-fed to the model so the
         // prompt stays within the context/batch limits. Older turns remain visible
