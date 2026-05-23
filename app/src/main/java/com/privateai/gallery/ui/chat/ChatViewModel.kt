@@ -3,7 +3,6 @@ package com.privateai.gallery.ui.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.privateai.gallery.inference.InferenceBackend
-import com.privateai.gallery.inference.PromptBuilder
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,11 +22,12 @@ class ChatViewModel @Inject constructor(
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     fun send(text: String) {
+        // History before this turn (chronological) is used to build the ChatML prompt.
+        val priorTurns = _uiState.value.messages.map { it.role to it.content }
         _uiState.update { it.copy(messages = it.messages + ChatMessage("user", text), generating = true) }
-        val prompt = PromptBuilder.build(
+        val prompt = buildChatMlPrompt(
             systemPrompt = "You are a helpful assistant.",
-            vars = emptyMap(),
-            history = _uiState.value.messages.map { it.role to it.content },
+            history = priorTurns,
             userMessage = text,
         )
         viewModelScope.launch {
@@ -46,5 +46,30 @@ class ChatViewModel @Inject constructor(
                 _uiState.update { it.copy(generating = false) }
             }
         }
+    }
+
+    /**
+     * Builds a Qwen ChatML prompt. The vendored llama.cpp wrapper tokenizes the raw
+     * string with no chat template, so the ChatML markers must be supplied here.
+     *
+     * Format:
+     *   <|im_start|>system\n{system}<|im_end|>\n
+     *   (for each prior turn) <|im_start|>{role}\n{content}<|im_end|>\n
+     *   <|im_start|>user\n{userMessage}<|im_end|>\n
+     *   <|im_start|>assistant\n
+     */
+    private fun buildChatMlPrompt(
+        systemPrompt: String,
+        history: List<Pair<String, String>>,
+        userMessage: String,
+    ): String {
+        val sb = StringBuilder()
+        sb.append("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n")
+        history.forEach { (role, content) ->
+            sb.append("<|im_start|>").append(role).append("\n").append(content).append("<|im_end|>\n")
+        }
+        sb.append("<|im_start|>user\n").append(userMessage).append("<|im_end|>\n")
+        sb.append("<|im_start|>assistant\n")
+        return sb.toString()
     }
 }

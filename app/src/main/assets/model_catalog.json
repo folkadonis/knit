@@ -1,15 +1,15 @@
 {
   "models": [
     {
-      "model_id": "qwen2.5-1.5b-instruct-q4_k_m",
-      "display_name": "Qwen2.5 1.5B Instruct",
+      "model_id": "qwen2.5-0.5b-instruct-q4_k_m",
+      "display_name": "Qwen2.5 0.5B Instruct",
       "family": "qwen",
-      "parameters_b": 1.5,
+      "parameters_b": 0.5,
       "quantization": "Q4_K_M",
-      "download_url": "https://huggingface.co/REPLACE/qwen2.5-1.5b-instruct-q4_k_m.gguf",
-      "file_size_bytes": 1073741824,
+      "download_url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
+      "file_size_bytes": 491400032,
       "context_length": 32768,
-      "checksum_sha256": "REPLACE_WITH_REAL_SHA256",
+      "checksum_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
       "min_ram_gb": 4.0,
       "license": "Apache-2.0"
     },
