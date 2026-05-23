@@ -36,7 +36,12 @@ class LLamaAndroid {
         }
     }.asCoroutineDispatcher()
 
+    // Max NEW tokens to generate per turn (beyond the prompt).
     private val nlen: Int = 256
+
+    // Must match n_ctx set in completion (llama-android.cpp). Used to clamp the
+    // generation end position so prompt + new tokens never exceed the KV cache.
+    private val nCtx: Int = 2048
 
     private external fun log_to_android()
     private external fun load_model(filename: String): Long
@@ -101,7 +106,7 @@ class LLamaAndroid {
                     val context = new_context(model)
                     if (context == 0L) throw IllegalStateException("new_context() failed")
 
-                    val batch = new_batch(512, 0, 1)
+                    val batch = new_batch(2048, 0, 1)
                     if (batch == 0L) throw IllegalStateException("new_batch() failed")
 
                     val sampler = new_sampler()
@@ -118,9 +123,15 @@ class LLamaAndroid {
     fun send(message: String): Flow<String> = flow {
         when (val state = threadLocalState.get()) {
             is State.Loaded -> {
-                val ncur = IntVar(completion_init(state.context, state.batch, message, nlen))
-                while (ncur.value <= nlen) {
-                    val str = completion_loop(state.context, state.batch, state.sampler, nlen, ncur)
+                // completion_init evaluates the prompt and returns its token count.
+                val nPrompt = completion_init(state.context, state.batch, message, nlen)
+                // Generate up to `nlen` NEW tokens beyond the prompt. The native loop
+                // stops when n_cur reaches the limit we pass, so the limit is
+                // prompt + nlen — clamped to the context so we never overrun the KV cache.
+                val nEnd = minOf(nPrompt + nlen, nCtx - 1)
+                val ncur = IntVar(nPrompt)
+                while (ncur.value < nEnd) {
+                    val str = completion_loop(state.context, state.batch, state.sampler, nEnd, ncur)
                     if (str == null) {
                         break
                     }

@@ -22,8 +22,13 @@ class ChatViewModel @Inject constructor(
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     fun send(text: String) {
-        // History before this turn (chronological) is used to build the ChatML prompt.
-        val priorTurns = _uiState.value.messages.map { it.role to it.content }
+        // Rolling window: only the most recent turns are re-fed to the model so the
+        // prompt stays within the context/batch limits. Older turns remain visible
+        // in the UI but are dropped from the prompt. (Without this, a long chat grows
+        // the prompt until it exceeds the model context and replies come back empty.)
+        val priorTurns = _uiState.value.messages
+            .map { it.role to it.content }
+            .takeLast(MAX_HISTORY_TURNS)
         _uiState.update { it.copy(messages = it.messages + ChatMessage("user", text), generating = true) }
         val prompt = buildChatMlPrompt(
             systemPrompt = "You are a helpful assistant.",
@@ -71,5 +76,10 @@ class ChatViewModel @Inject constructor(
         sb.append("<|im_start|>user\n").append(userMessage).append("<|im_end|>\n")
         sb.append("<|im_start|>assistant\n")
         return sb.toString()
+    }
+
+    private companion object {
+        // Most recent role/content turns re-fed to the model each request.
+        const val MAX_HISTORY_TURNS = 6
     }
 }
