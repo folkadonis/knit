@@ -14,3 +14,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "PrivateAIGallery"
 include(":app")
+include(":llama")
