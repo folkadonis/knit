@@ -10,6 +10,8 @@ data class AgentSpec(
     val description: String,
     val icon: String,
     @SerialName("system_prompt") val systemPrompt: String,
+    /** Optional file under assets/knowledge/ that backs this agent's RAG store. */
+    @SerialName("knowledge_file") val knowledgeFile: String? = null,
 )
 
 @Serializable

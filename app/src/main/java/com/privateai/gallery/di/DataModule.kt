@@ -5,6 +5,8 @@ import androidx.room.Room
 import com.privateai.gallery.data.AppDatabase
 import com.privateai.gallery.data.ConversationStore
 import com.privateai.gallery.data.RoomConversationStore
+import com.privateai.gallery.rag.KnowledgeAugmenter
+import com.privateai.gallery.rag.KnowledgeService
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -28,4 +30,8 @@ abstract class StoreModule {
     @Binds
     @Singleton
     abstract fun bindStore(impl: RoomConversationStore): ConversationStore
+
+    @Binds
+    @Singleton
+    abstract fun bindKnowledge(impl: KnowledgeService): KnowledgeAugmenter
 }

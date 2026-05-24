@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.privateai.gallery.data.ConversationStore
 import com.privateai.gallery.inference.InferenceBackend
+import com.privateai.gallery.rag.KnowledgeAugmenter
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -27,6 +28,7 @@ data class ChatUiState(val messages: List<ChatMessage> = emptyList(), val genera
 class ChatViewModel @Inject constructor(
     private val backend: InferenceBackend,
     private val store: ConversationStore,
+    private val knowledge: KnowledgeAugmenter,
 ) : ViewModel() {
 
     private val histories = mutableMapOf<String, MutableList<ChatMessage>>()
@@ -67,6 +69,7 @@ class ChatViewModel @Inject constructor(
 
     fun send(text: String) {
         val agentId = currentAgentId ?: return
+        val baseSystemPrompt = currentSystemPrompt
         val history = histories.getOrPut(agentId) { mutableListOf() }
 
         // Rolling window: only the most recent turns are re-fed to the model so the
@@ -77,16 +80,19 @@ class ChatViewModel @Inject constructor(
         history += ChatMessage("user", text)
         _uiState.value = ChatUiState(messages = history.toList(), generating = true)
 
-        val prompt = buildChatMlPrompt(
-            systemPrompt = currentSystemPrompt,
-            history = priorTurns,
-            userMessage = text,
-        )
-
         viewModelScope.launch {
             // Persist the user turn before generation begins so it survives a
             // mid-generation process death.
             store.append(agentId, "user", text)
+
+            // Pull in retrieved knowledge for agents that have a bundled file.
+            // For everyone else this is a no-op pass-through.
+            val systemForThisTurn = knowledge.augment(agentId, baseSystemPrompt, text)
+            val prompt = buildChatMlPrompt(
+                systemPrompt = systemForThisTurn,
+                history = priorTurns,
+                userMessage = text,
+            )
 
             history += ChatMessage("assistant", "")
             val assistantIndex = history.size - 1
