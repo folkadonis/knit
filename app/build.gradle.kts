@@ -47,6 +47,7 @@ dependencies {
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
+    implementation(libs.pdfbox.android)
     implementation(project(":llama"))
 
     testImplementation(libs.junit)

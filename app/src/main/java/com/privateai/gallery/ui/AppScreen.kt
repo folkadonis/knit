@@ -243,10 +243,10 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        "Pick a .txt or .md file to chat with. Your file stays on this device.",
+                        "Pick a PDF, .txt, or .md file to chat with. Your file stays on this device.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Button(onClick = { picker.launch(arrayOf("text/plain", "text/markdown", "text/*")) }) {
+                    Button(onClick = { picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/*")) }) {
                         Text("Pick document")
                     }
                 }
@@ -268,7 +268,7 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
                     )
                 }
                 TextButton(onClick = {
-                    picker.launch(arrayOf("text/plain", "text/markdown", "text/*"))
+                    picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/*"))
                 }) { Text("Replace") }
                 TextButton(onClick = { viewModel.clear() }) { Text("Remove") }
             }

@@ -2,6 +2,8 @@ package com.privateai.gallery.rag
 
 import android.content.Context
 import android.net.Uri
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,24 +54,55 @@ class UserDocumentStore @Inject constructor(
     suspend fun hasReadyIndex(): Boolean = lock.withLock { index != null }
 
     /**
-     * Imports a file picked via SAF. Reads bytes via ContentResolver, copies
-     * to internal storage, then rebuilds the in-memory retriever.
+     * Imports a file picked via SAF. Reads bytes via ContentResolver, extracts
+     * text (PDF → PdfBox; everything else → assume UTF-8 text), copies to
+     * internal storage, then rebuilds the in-memory retriever.
      * Returns the file size in chars.
      */
     suspend fun importFromUri(uri: Uri, displayName: String): Int = withContext(Dispatchers.IO) {
-        val text = context.contentResolver.openInputStream(uri).use { input ->
-            requireNotNull(input) { "could not open document" }
-                .bufferedReader().readText()
+        val text = if (isPdf(uri, displayName)) extractPdfText(uri) else readText(uri)
+        require(text.isNotBlank()) {
+            if (isPdf(uri, displayName)) {
+                "No extractable text in this PDF — probably scanned pages (images). OCR is not supported yet."
+            } else "document is empty"
         }
-        require(text.isNotBlank()) { "document is empty" }
+        val truncated = if (text.length > MAX_CHARS) text.substring(0, MAX_CHARS) else text
 
-        docFile.writeText(text)
+        docFile.writeText(truncated)
         nameFile.writeText(displayName)
         lock.withLock { index = null } // force rebuild on next retrieve
         prefs.edit().putLong(KEY_IMPORTED_AT, System.currentTimeMillis()).apply()
 
-        _imported.value = Imported(fileName = displayName, charCount = text.length)
-        text.length
+        _imported.value = Imported(fileName = displayName, charCount = truncated.length)
+        truncated.length
+    }
+
+    private fun isPdf(uri: Uri, displayName: String): Boolean {
+        val mime = context.contentResolver.getType(uri)
+        if (mime == "application/pdf") return true
+        return displayName.endsWith(".pdf", ignoreCase = true)
+    }
+
+    private fun readText(uri: Uri): String =
+        context.contentResolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { "could not open document" }
+                .bufferedReader().readText()
+        }
+
+    private fun extractPdfText(uri: Uri): String {
+        return context.contentResolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { "could not open PDF" }
+            try {
+                PDDocument.load(input).use { doc ->
+                    require(!doc.isEncrypted) { "Encrypted PDFs aren't supported." }
+                    PDFTextStripper().getText(doc)
+                }
+            } catch (e: IllegalArgumentException) {
+                throw e
+            } catch (e: Exception) {
+                throw IllegalArgumentException("Could not parse PDF: ${e.message ?: "unknown error"}")
+            }
+        }
     }
 
     /** Removes the imported document. */
@@ -96,5 +129,8 @@ class UserDocumentStore @Inject constructor(
     private companion object {
         const val PREFS = "user_doc_prefs"
         const val KEY_IMPORTED_AT = "imported_at"
+        // ~200 pages of typical text. Past this, BM25 retrieval gets noisy and
+        // memory/chunking time isn't worth it for the rare gigantic doc.
+        const val MAX_CHARS = 500_000
     }
 }
