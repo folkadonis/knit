@@ -31,6 +31,7 @@ interface KnowledgeAugmenter {
 @Singleton
 class KnowledgeService @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val userDocs: UserDocumentStore,
 ) : KnowledgeAugmenter {
     private val indexes = mutableMapOf<String, Retriever>()
     private val knowledgeFileByAgent: Map<String, String> by lazy {
@@ -39,6 +40,9 @@ class KnowledgeService @Inject constructor(
             .toMap()
     }
     private val lock = Mutex()
+
+    /** Special agent id whose knowledge comes from the user-imported document. */
+    private val byoAgentId = "my-doc"
 
     /**
      * Augments [systemPrompt] with the top retrieved chunks for [query].
@@ -59,10 +63,15 @@ class KnowledgeService @Inject constructor(
         }
     }
 
-    /** True if the given agent has any bundled knowledge configured. */
-    override fun hasKnowledge(agentId: String): Boolean = knowledgeFileByAgent.containsKey(agentId)
+    /** True if the given agent has any bundled or imported knowledge configured. */
+    override fun hasKnowledge(agentId: String): Boolean =
+        knowledgeFileByAgent.containsKey(agentId) || agentId == byoAgentId
 
     private suspend fun retrieverFor(agentId: String): Retriever? {
+        if (agentId == byoAgentId) {
+            // Delegate to the user-doc store; rebuild is handled there.
+            return userDocs.retriever()
+        }
         val filename = knowledgeFileByAgent[agentId] ?: return null
         // Build under a mutex so two concurrent send()s can't build the same
         // index twice on the first hit.

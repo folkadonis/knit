@@ -23,8 +23,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.privateai.gallery.agent.AgentSpec
 import com.privateai.gallery.ui.chat.ChatScreen
 import com.privateai.gallery.ui.chat.ChatViewModel
 
@@ -136,38 +139,11 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
             }
         }
 
-        is AppState.Chatting -> {
-            val chatViewModel: ChatViewModel = hiltViewModel()
-            // Switch ChatViewModel to this agent's conversation whenever the active
-            // agent changes (the same composable instance is reused across switches).
-            LaunchedEffect(s.agent.agentId) {
-                chatViewModel.setAgent(s.agent.agentId, s.agent.systemPrompt, s.agent.usesTools)
-            }
-            Column(modifier = Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        s.agent.icon,
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.padding(end = 12.dp),
-                    )
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(s.agent.name, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            viewModel.currentModelName ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    TextButton(onClick = { viewModel.backToAgents() }) { Text("Agents") }
-                }
-                Box(modifier = Modifier.weight(1f)) {
-                    ChatScreen()
-                }
-            }
-        }
+        is AppState.Chatting -> ChattingScreen(
+            agent = s.agent,
+            modelName = viewModel.currentModelName,
+            onBackToAgents = { viewModel.backToAgents() },
+        )
 
         is AppState.Error -> Centered {
             Column(
@@ -203,5 +179,107 @@ private fun LoadingBlock(label: String) {
     ) {
         CircularProgressIndicator()
         Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun ChattingScreen(
+    agent: AgentSpec,
+    modelName: String?,
+    onBackToAgents: () -> Unit,
+) {
+    val chatViewModel: ChatViewModel = hiltViewModel()
+    LaunchedEffect(agent.agentId) {
+        chatViewModel.setAgent(agent.agentId, agent.systemPrompt, agent.usesTools)
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                agent.icon,
+                style = MaterialTheme.typography.titleLarge,
+                modifier = Modifier.padding(end = 12.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(agent.name, style = MaterialTheme.typography.titleMedium)
+                Text(
+                    modelName ?: "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = onBackToAgents) { Text("Agents") }
+        }
+
+        if (agent.agentId == "my-doc") {
+            UserDocumentBar()
+        }
+
+        Box(modifier = Modifier.weight(1f)) {
+            ChatScreen()
+        }
+    }
+}
+
+@Composable
+private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) {
+    val imported by viewModel.imported.collectAsState()
+    val error by viewModel.error.collectAsState()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.import(uri)
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 4.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) {
+        if (imported == null) {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        "Pick a .txt or .md file to chat with. Your file stays on this device.",
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Button(onClick = { picker.launch(arrayOf("text/plain", "text/markdown", "text/*")) }) {
+                        Text("Pick document")
+                    }
+                }
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        imported!!.fileName,
+                        style = MaterialTheme.typography.labelLarge,
+                    )
+                    Text(
+                        "${imported!!.charCount} chars",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                TextButton(onClick = {
+                    picker.launch(arrayOf("text/plain", "text/markdown", "text/*"))
+                }) { Text("Replace") }
+                TextButton(onClick = { viewModel.clear() }) { Text("Remove") }
+            }
+        }
+        error?.let { msg ->
+            Text(
+                msg,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error,
+                modifier = Modifier.clickable { viewModel.dismissError() },
+            )
+        }
     }
 }
