@@ -2,6 +2,7 @@ package com.privateai.gallery.ui.chat
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.privateai.gallery.data.ConversationStore
 import com.privateai.gallery.inference.InferenceBackend
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,13 +16,17 @@ data class ChatMessage(val role: String, val content: String)
 data class ChatUiState(val messages: List<ChatMessage> = emptyList(), val generating: Boolean = false)
 
 /**
- * Holds a separate in-memory conversation per agent for the lifetime of the
- * process. Switching agents within a session restores that agent's history;
- * histories are lost when the app/process dies (persistence is a later plan).
+ * Per-agent conversation. Histories are kept in memory for fast switching and
+ * persisted via [ConversationStore] so they survive process death.
+ *
+ * Write strategy: the user turn is persisted immediately; the assistant turn is
+ * persisted once on completion (no per-token writes). If the process dies
+ * mid-generation the user message is preserved and the in-flight reply is lost.
  */
 @HiltViewModel
 class ChatViewModel @Inject constructor(
     private val backend: InferenceBackend,
+    private val store: ConversationStore,
 ) : ViewModel() {
 
     private val histories = mutableMapOf<String, MutableList<ChatMessage>>()
@@ -31,19 +36,33 @@ class ChatViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
-    /** Activates an agent. Restores its prior history (or starts an empty one). */
-    fun setAgent(agentId: String, systemPrompt: String) {
+    /**
+     * Activates an agent. Restores its prior history from the in-memory cache
+     * (fast path on session-internal switches) or from the store (cold path on
+     * first activation after process start). Suspending so the caller (a
+     * Compose [LaunchedEffect]) awaits the load before the user can interact,
+     * preventing a race where [send] would clobber the still-loading history.
+     */
+    suspend fun setAgent(agentId: String, systemPrompt: String) {
         currentAgentId = agentId
         currentSystemPrompt = systemPrompt
-        val history = histories.getOrPut(agentId) { mutableListOf() }
-        _uiState.value = ChatUiState(messages = history.toList())
+        if (histories[agentId] == null) {
+            val loaded = store.load(agentId).map { ChatMessage(it.role, it.content) }
+            histories[agentId] = loaded.toMutableList()
+        }
+        _uiState.value = ChatUiState(messages = histories[agentId]!!.toList())
     }
 
-    /** Clears ALL agent histories. Used when the model is unloaded/switched. */
+    /**
+     * Clears all in-memory histories AND the persisted store. Called when the
+     * user switches models — a different model would produce inconsistent
+     * continuations of the same conversation.
+     */
     fun clearAll() {
         histories.clear()
         currentAgentId = null
         _uiState.value = ChatUiState()
+        viewModelScope.launch { store.clearAll() }
     }
 
     fun send(text: String) {
@@ -65,21 +84,30 @@ class ChatViewModel @Inject constructor(
         )
 
         viewModelScope.launch {
+            // Persist the user turn before generation begins so it survives a
+            // mid-generation process death.
+            store.append(agentId, "user", text)
+
             history += ChatMessage("assistant", "")
             val assistantIndex = history.size - 1
             _uiState.value = ChatUiState(messages = history.toList(), generating = true)
+
             val sb = StringBuilder()
             try {
                 backend.generate(prompt).collect { token ->
                     sb.append(token)
                     history[assistantIndex] = ChatMessage("assistant", sb.toString())
-                    // Guard against the user switching agents mid-stream: only push
-                    // updates if this is still the active agent's history.
                     if (currentAgentId == agentId) {
                         _uiState.update { it.copy(messages = history.toList()) }
                     }
                 }
             } finally {
+                // Persist the final assistant message (even on cancellation, so
+                // partial replies aren't silently lost) and clear the spinner.
+                val finalText = sb.toString()
+                if (finalText.isNotEmpty()) {
+                    store.append(agentId, "assistant", finalText)
+                }
                 if (currentAgentId == agentId) {
                     _uiState.update { it.copy(generating = false) }
                 }

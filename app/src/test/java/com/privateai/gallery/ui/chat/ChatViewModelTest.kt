@@ -1,6 +1,8 @@
 package com.privateai.gallery.ui.chat
 
 import com.google.common.truth.Truth.assertThat
+import com.privateai.gallery.data.ConversationStore
+import com.privateai.gallery.data.StoredTurn
 import com.privateai.gallery.inference.InferenceBackend
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -22,10 +24,21 @@ class ChatViewModelTest {
         override suspend fun unload() {}
     }
 
+    /** In-memory ConversationStore for tests. Mirrors RoomConversationStore semantics. */
+    private class FakeStore : ConversationStore {
+        val turns = mutableMapOf<String, MutableList<StoredTurn>>()
+        override suspend fun load(agentId: String): List<StoredTurn> =
+            turns[agentId]?.toList() ?: emptyList()
+        override suspend fun append(agentId: String, role: String, content: String) {
+            turns.getOrPut(agentId) { mutableListOf() }.add(StoredTurn(role, content))
+        }
+        override suspend fun clearAll() { turns.clear() }
+    }
+
     @BeforeTest fun setup() { Dispatchers.setMain(kotlinx.coroutines.test.StandardTestDispatcher()) }
 
     @Test fun `accumulates streamed tokens into the assistant message`() = runTest {
-        val vm = ChatViewModel(fakeBackend)
+        val vm = ChatViewModel(fakeBackend, FakeStore())
         vm.setAgent(agentId = "test", systemPrompt = "You are a test.")
         vm.send("hi")
         advanceUntilIdle()
@@ -35,16 +48,51 @@ class ChatViewModelTest {
     }
 
     @Test fun `histories are isolated per agent`() = runTest {
-        val vm = ChatViewModel(fakeBackend)
+        val vm = ChatViewModel(fakeBackend, FakeStore())
         vm.setAgent("a", "prompt-a")
         vm.send("hello a")
         advanceUntilIdle()
-        assertThat(vm.uiState.value.messages).hasSize(2) // user + assistant
+        assertThat(vm.uiState.value.messages).hasSize(2)
 
         vm.setAgent("b", "prompt-b")
+        advanceUntilIdle()
         assertThat(vm.uiState.value.messages).isEmpty()
 
         vm.setAgent("a", "prompt-a")
-        assertThat(vm.uiState.value.messages).hasSize(2) // agent a's history restored
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.messages).hasSize(2)
+    }
+
+    @Test fun `persists user and assistant turns and restores them on a fresh viewmodel`() = runTest {
+        val store = FakeStore()
+        val vm1 = ChatViewModel(fakeBackend, store)
+        vm1.setAgent("a", "prompt-a")
+        vm1.send("hi")
+        advanceUntilIdle()
+
+        // Simulate process restart: brand new ChatViewModel against the same store.
+        val vm2 = ChatViewModel(fakeBackend, store)
+        vm2.setAgent("a", "prompt-a")
+        advanceUntilIdle()
+
+        val messages = vm2.uiState.value.messages
+        assertThat(messages).hasSize(2)
+        assertThat(messages[0].role).isEqualTo("user")
+        assertThat(messages[0].content).isEqualTo("hi")
+        assertThat(messages[1].role).isEqualTo("assistant")
+        assertThat(messages[1].content).isEqualTo("Hello!")
+    }
+
+    @Test fun `clearAll wipes the store`() = runTest {
+        val store = FakeStore()
+        val vm = ChatViewModel(fakeBackend, store)
+        vm.setAgent("a", "prompt-a")
+        vm.send("hi")
+        advanceUntilIdle()
+        assertThat(store.turns["a"]).isNotEmpty()
+
+        vm.clearAll()
+        advanceUntilIdle()
+        assertThat(store.turns).isEmpty()
     }
 }
