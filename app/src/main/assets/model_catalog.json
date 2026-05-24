@@ -58,10 +58,10 @@
       "family": "qwen",
       "parameters_b": 7.0,
       "quantization": "Q4_K_M",
-      "download_url": "https://huggingface.co/REPLACE/qwen2.5-7b-instruct-q4_k_m.gguf",
-      "file_size_bytes": 4683075584,
+      "download_url": "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+      "file_size_bytes": 4683074240,
       "context_length": 131072,
-      "checksum_sha256": "REPLACE_WITH_REAL_SHA256",
+      "checksum_sha256": "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423",
       "min_ram_gb": 8.0,
       "license": "Apache-2.0"
     }
