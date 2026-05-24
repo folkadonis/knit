@@ -141,7 +141,7 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
             // Switch ChatViewModel to this agent's conversation whenever the active
             // agent changes (the same composable instance is reused across switches).
             LaunchedEffect(s.agent.agentId) {
-                chatViewModel.setAgent(s.agent.agentId, s.agent.systemPrompt)
+                chatViewModel.setAgent(s.agent.agentId, s.agent.systemPrompt, s.agent.usesTools)
             }
             Column(modifier = Modifier.fillMaxSize()) {
                 Row(

@@ -12,6 +12,8 @@ data class AgentSpec(
     @SerialName("system_prompt") val systemPrompt: String,
     /** Optional file under assets/knowledge/ that backs this agent's RAG store. */
     @SerialName("knowledge_file") val knowledgeFile: String? = null,
+    /** Opts this agent into the built-in tool-call loop. */
+    @SerialName("uses_tools") val usesTools: Boolean = false,
 )
 
 @Serializable

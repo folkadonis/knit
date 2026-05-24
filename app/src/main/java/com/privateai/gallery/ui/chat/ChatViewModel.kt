@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.privateai.gallery.data.ConversationStore
 import com.privateai.gallery.inference.InferenceBackend
 import com.privateai.gallery.rag.KnowledgeAugmenter
+import com.privateai.gallery.tools.ToolCallParser
+import com.privateai.gallery.tools.ToolRegistry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +25,10 @@ data class ChatUiState(val messages: List<ChatMessage> = emptyList(), val genera
  * Write strategy: the user turn is persisted immediately; the assistant turn is
  * persisted once on completion (no per-token writes). If the process dies
  * mid-generation the user message is preserved and the in-flight reply is lost.
+ *
+ * Tool-using agents go through an iterated generate→tool→generate loop; the
+ * tool calls themselves are not shown in the UI (would be jarring JSON), only
+ * the natural-language final reply. Non-tool agents stay on the streaming path.
  */
 @HiltViewModel
 class ChatViewModel @Inject constructor(
@@ -34,6 +40,7 @@ class ChatViewModel @Inject constructor(
     private val histories = mutableMapOf<String, MutableList<ChatMessage>>()
     private var currentAgentId: String? = null
     private var currentSystemPrompt: String = "You are a helpful assistant."
+    private var currentUsesTools: Boolean = false
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -45,9 +52,10 @@ class ChatViewModel @Inject constructor(
      * Compose [LaunchedEffect]) awaits the load before the user can interact,
      * preventing a race where [send] would clobber the still-loading history.
      */
-    suspend fun setAgent(agentId: String, systemPrompt: String) {
+    suspend fun setAgent(agentId: String, systemPrompt: String, usesTools: Boolean = false) {
         currentAgentId = agentId
         currentSystemPrompt = systemPrompt
+        currentUsesTools = usesTools
         if (histories[agentId] == null) {
             val loaded = store.load(agentId).map { ChatMessage(it.role, it.content) }
             histories[agentId] = loaded.toMutableList()
@@ -70,77 +78,135 @@ class ChatViewModel @Inject constructor(
     fun send(text: String) {
         val agentId = currentAgentId ?: return
         val baseSystemPrompt = currentSystemPrompt
+        val usesTools = currentUsesTools
         val history = histories.getOrPut(agentId) { mutableListOf() }
 
         // Rolling window: only the most recent turns are re-fed to the model so the
-        // prompt stays within the context/batch limits. Older turns remain visible
-        // in the UI but are dropped from the prompt.
+        // prompt stays within the context/batch limits.
         val priorTurns = history.map { it.role to it.content }.takeLast(MAX_HISTORY_TURNS)
 
         history += ChatMessage("user", text)
         _uiState.value = ChatUiState(messages = history.toList(), generating = true)
 
         viewModelScope.launch {
-            // Persist the user turn before generation begins so it survives a
-            // mid-generation process death.
             store.append(agentId, "user", text)
 
-            // Pull in retrieved knowledge for agents that have a bundled file.
-            // For everyone else this is a no-op pass-through.
             val systemForThisTurn = knowledge.augment(agentId, baseSystemPrompt, text)
-            val prompt = buildChatMlPrompt(
-                systemPrompt = systemForThisTurn,
-                history = priorTurns,
-                userMessage = text,
-            )
-
             history += ChatMessage("assistant", "")
             val assistantIndex = history.size - 1
-            _uiState.value = ChatUiState(messages = history.toList(), generating = true)
 
-            val sb = StringBuilder()
-            try {
-                backend.generate(prompt).collect { token ->
-                    sb.append(token)
-                    history[assistantIndex] = ChatMessage("assistant", sb.toString())
-                    if (currentAgentId == agentId) {
-                        _uiState.update { it.copy(messages = history.toList()) }
-                    }
+            val updateLive: (String) -> Unit = { partial ->
+                history[assistantIndex] = ChatMessage("assistant", partial)
+                if (currentAgentId == agentId) {
+                    _uiState.update { it.copy(messages = history.toList()) }
+                }
+            }
+
+            val finalText = try {
+                if (usesTools) {
+                    runToolLoop(systemForThisTurn, priorTurns, text, updateLive)
+                } else {
+                    val turns = priorTurns + ("user" to text)
+                    generateOnce(buildChatMlPrompt(systemForThisTurn, turns), updateLive)
                 }
             } finally {
-                // Persist the final assistant message (even on cancellation, so
-                // partial replies aren't silently lost) and clear the spinner.
-                val finalText = sb.toString()
-                if (finalText.isNotEmpty()) {
-                    store.append(agentId, "assistant", finalText)
-                }
                 if (currentAgentId == agentId) {
                     _uiState.update { it.copy(generating = false) }
                 }
+            }
+
+            if (finalText.isNotEmpty()) {
+                store.append(agentId, "assistant", finalText)
             }
         }
     }
 
     /**
-     * Builds a Qwen ChatML prompt. The vendored llama.cpp wrapper tokenizes the raw
-     * string with no chat template, so the ChatML markers must be supplied here.
+     * Streams generation into [updateLive]. If the model opens its reply with a
+     * `{` it is probably emitting a tool-call JSON — we suppress UI updates so
+     * the user never sees raw JSON flash on screen. Returns the full final text
+     * either way so the caller can inspect it for a tool call.
+     */
+    private suspend fun generateOnce(prompt: String, updateLive: (String) -> Unit): String {
+        val sb = StringBuilder()
+        var suppressLive = false
+        var decided = false
+        backend.generate(prompt).collect { token ->
+            sb.append(token)
+            if (!decided) {
+                val trimmed = sb.trimStart()
+                if (trimmed.isNotEmpty()) {
+                    suppressLive = trimmed[0] == '{' || trimmed.startsWith("```")
+                    decided = true
+                    if (suppressLive) updateLive("") // wipe any partial garbage already shown
+                }
+            }
+            if (!suppressLive) updateLive(sb.toString())
+        }
+        return sb.toString()
+    }
+
+    /**
+     * Iterated tool loop. Generates, parses the model's reply for a tool call,
+     * runs it locally, feeds the result back as a synthetic `user` turn, and
+     * repeats. Bails out with whatever the model said last if no tool call
+     * appears or the iteration cap is reached.
+     */
+    private suspend fun runToolLoop(
+        systemPrompt: String,
+        priorTurns: List<Pair<String, String>>,
+        userText: String,
+        updateLive: (String) -> Unit,
+    ): String {
+        val turns = (priorTurns + ("user" to userText)).toMutableList()
+        var iterations = 0
+        var lastOutput = ""
+        while (iterations <= MAX_TOOL_ITERATIONS) {
+            val prompt = buildChatMlPrompt(systemPrompt, turns)
+            val output = generateOnce(prompt, updateLive).trim()
+            lastOutput = output
+
+            val call = ToolCallParser.parse(output)
+            if (call == null) {
+                // Final natural-language reply (already streamed to UI by generateOnce).
+                return output
+            }
+
+            // Execute the tool locally and feed the result back as a user turn.
+            // Using the user role (instead of a "tool" role) keeps the prompt
+            // shape consistent with what the model was trained on.
+            val result = ToolRegistry.dispatch(call.tool, call.args)
+            turns += "assistant" to output
+            turns += "user" to "Tool result for ${call.tool}: $result. Now reply to the user in plain language."
+            iterations++
+        }
+        // Loop cap hit: surface whatever the model produced last so the user
+        // sees something rather than silence.
+        val fallback = "(stopped after $MAX_TOOL_ITERATIONS tool calls)\n\n$lastOutput"
+        updateLive(fallback)
+        return fallback
+    }
+
+    /**
+     * Builds a Qwen ChatML prompt from a flat list of (role, content) turns.
+     * The vendored llama.cpp wrapper tokenizes the raw string with no chat
+     * template, so the ChatML markers must be supplied here.
      */
     private fun buildChatMlPrompt(
         systemPrompt: String,
-        history: List<Pair<String, String>>,
-        userMessage: String,
+        turns: List<Pair<String, String>>,
     ): String {
         val sb = StringBuilder()
         sb.append("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n")
-        history.forEach { (role, content) ->
+        turns.forEach { (role, content) ->
             sb.append("<|im_start|>").append(role).append("\n").append(content).append("<|im_end|>\n")
         }
-        sb.append("<|im_start|>user\n").append(userMessage).append("<|im_end|>\n")
         sb.append("<|im_start|>assistant\n")
         return sb.toString()
     }
 
     private companion object {
         const val MAX_HISTORY_TURNS = 6
+        const val MAX_TOOL_ITERATIONS = 3
     }
 }
