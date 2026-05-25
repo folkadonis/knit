@@ -216,7 +216,9 @@ private fun HomeTab(
     modelName: String?,
     onAgentClick: (AgentSpec) -> Unit,
     onSwitchModel: () -> Unit,
+    mainViewModel: MainViewModel = hiltViewModel(),
 ) {
+    val briefing by mainViewModel.briefing.collectAsState()
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -277,6 +279,14 @@ private fun HomeTab(
             }
         }
 
+        BriefingCard(
+            briefing = briefing,
+            onResume = {
+                briefing.mostRecent?.let { mainViewModel.openChat(it) }
+            },
+            onSeeAll = { mainViewModel.selectTab(MainTab.Chats) },
+        )
+
         Spacer(Modifier.height(8.dp))
         Text(
             "YOUR AGENTS",
@@ -284,6 +294,92 @@ private fun HomeTab(
             color = KnitTheme.colors.smoke,
         )
         agents.forEach { agent -> AgentCard(agent, onClick = { onAgentClick(agent) }) }
+    }
+}
+
+/**
+ * Plum 900 hero card per spec — sits between the greeting and the agent
+ * gallery. Surfaces the loaded session count, agents-used count, and the
+ * most-recent thread. Tapping [onResume] opens that thread; tapping
+ * [onSeeAll] jumps to the Chats tab. Empty-state copy guides first-launch
+ * users toward picking an agent.
+ */
+@Composable
+private fun BriefingCard(
+    briefing: MainViewModel.Briefing,
+    onResume: () -> Unit,
+    onSeeAll: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(KnitTheme.radius.lg),
+        colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.plum900),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+    ) {
+        Column(modifier = Modifier.padding(16.dp).fillMaxWidth()) {
+            Text(
+                "BRIEFING",
+                style = KnitTheme.typography.overline,
+                color = KnitTheme.colors.peach500,
+            )
+            Spacer(Modifier.height(6.dp))
+            if (briefing.totalChats == 0) {
+                Text(
+                    "Nothing knitted yet.",
+                    style = KnitTheme.typography.h3,
+                    color = KnitTheme.colors.cream,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Pick an agent below to start your first session.",
+                    style = KnitTheme.typography.body,
+                    color = KnitTheme.colors.plum200,
+                )
+            } else {
+                val agentsLabel = if (briefing.agentsUsed == 1) "agent" else "agents"
+                val chatsLabel = if (briefing.totalChats == 1) "session" else "sessions"
+                Text(
+                    "${briefing.totalChats} $chatsLabel across ${briefing.agentsUsed} $agentsLabel.",
+                    style = KnitTheme.typography.h3,
+                    color = KnitTheme.colors.cream,
+                )
+                briefing.mostRecent?.let { recent ->
+                    val title = recent.title ?: briefing.mostRecentAgentName ?: "Recent chat"
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "Last: $title · ${relativeTime(recent.updatedAt)}",
+                        style = KnitTheme.typography.caption,
+                        color = KnitTheme.colors.plum200,
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (briefing.mostRecent != null) {
+                        TextButton(
+                            onClick = onResume,
+                            contentPadding = PaddingValues(horizontal = 0.dp),
+                        ) {
+                            Text(
+                                "Resume →",
+                                color = KnitTheme.colors.peach500,
+                                style = KnitTheme.typography.body,
+                            )
+                        }
+                        Spacer(Modifier.width(16.dp))
+                    }
+                    TextButton(
+                        onClick = onSeeAll,
+                        contentPadding = PaddingValues(horizontal = 0.dp),
+                    ) {
+                        Text(
+                            "See all",
+                            color = KnitTheme.colors.plum200,
+                            style = KnitTheme.typography.body,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

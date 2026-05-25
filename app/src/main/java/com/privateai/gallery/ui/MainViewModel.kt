@@ -25,6 +25,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -131,6 +133,9 @@ class MainViewModel @Inject constructor(
 
     init {
         checkModel()
+        // Populate the briefing as soon as the VM exists so Home isn't blank
+        // on first paint after a model loads.
+        refreshChats()
     }
 
     /** Re-runs the initial presence check. */
@@ -220,6 +225,26 @@ class MainViewModel @Inject constructor(
 
     private val _chats = MutableStateFlow<List<ConversationSummary>>(emptyList())
     val chats: StateFlow<List<ConversationSummary>> = _chats.asStateFlow()
+
+    /** Summary surfaced on the Home tab's briefing card. */
+    data class Briefing(
+        val totalChats: Int,
+        val agentsUsed: Int,
+        val mostRecent: ConversationSummary?,
+        val mostRecentAgentName: String?,
+    )
+
+    val briefing: StateFlow<Briefing> = _chats
+        .map { list ->
+            val mostRecent = list.firstOrNull()
+            Briefing(
+                totalChats = list.size,
+                agentsUsed = list.map { it.agentId }.distinct().size,
+                mostRecent = mostRecent,
+                mostRecentAgentName = mostRecent?.agentId?.let { agentById(it)?.name },
+            )
+        }
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, Briefing(0, 0, null, null))
 
     fun refreshChats() {
         viewModelScope.launch {
