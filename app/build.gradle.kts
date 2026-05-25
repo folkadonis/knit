@@ -51,6 +51,7 @@ dependencies {
     implementation(libs.sqlcipher)
     implementation(libs.androidx.sqlite)
     implementation(libs.security.crypto)
+    implementation(libs.mlkit.text.recognition)
     implementation(project(":llama"))
 
     testImplementation(libs.junit)

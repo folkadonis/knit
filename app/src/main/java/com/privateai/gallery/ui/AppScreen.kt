@@ -259,7 +259,15 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.import(uri)
     }
-    val acceptedTypes = arrayOf("application/pdf", "text/plain", "text/markdown", "text/*")
+    val acceptedTypes = arrayOf(
+        "application/pdf",
+        "text/plain",
+        "text/markdown",
+        "text/*",
+        "image/jpeg",
+        "image/png",
+        "image/webp",
+    )
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -273,7 +281,7 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        "Pick a PDF, .txt, or .md file to chat with. Your file stays on this device.",
+                        "Pick a PDF, image, or text file to chat with. Scanned PDFs and photos are OCR'd on-device. Your file stays on this device.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Button(onClick = { picker.launch(acceptedTypes) }) {

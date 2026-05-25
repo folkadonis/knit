@@ -47,7 +47,7 @@
     {
       "agent_id": "my-doc",
       "name": "My Document",
-      "description": "Pick a PDF, .txt, or .md file and chat with it. Stays on your device.",
+      "description": "Pick a PDF, image, or text file and chat with it. Scanned and photographed pages are OCR'd on-device.",
       "icon": "📄",
       "system_prompt": "You are a careful document assistant. Answer ONLY using the document content provided to you. If the answer isn't in the document, say plainly that the document doesn't cover it. Be concise and quote short snippets when useful."
     }

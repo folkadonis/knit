@@ -1,7 +1,11 @@
 package com.privateai.gallery.rag
 
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.pdf.PdfRenderer
 import android.net.Uri
+import android.os.ParcelFileDescriptor
 import androidx.security.crypto.EncryptedFile
 import com.privateai.gallery.data.KeyVault
 import com.tom_roush.pdfbox.pdmodel.PDDocument
@@ -39,6 +43,7 @@ import javax.inject.Singleton
 class UserDocumentStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val keys: KeyVault,
+    private val ocr: OcrService,
 ) {
     @Serializable
     data class DocumentMeta(
@@ -83,13 +88,28 @@ class UserDocumentStore @Inject constructor(
     /**
      * Imports a new file into the library and makes it the active doc.
      * Returns the new doc id.
+     *
+     * Routing:
+     *  - PDF: PdfBox text extraction first; if it comes back empty (scanned
+     *    PDF) fall back to PdfRenderer → bitmap-per-page → OCR.
+     *  - Image (jpg/png/webp): OCR directly.
+     *  - Everything else: assume UTF-8 text.
      */
     suspend fun import(uri: Uri, displayName: String): String = withContext(Dispatchers.IO) {
-        val text = if (isPdf(uri, displayName)) extractPdfText(uri) else readText(uri)
+        val text = when {
+            isImage(uri, displayName) -> extractImageText(uri)
+            isPdf(uri, displayName) -> {
+                val viaText = extractPdfText(uri)
+                if (viaText.isNotBlank()) viaText else extractScannedPdfText(uri)
+            }
+            else -> readText(uri)
+        }
         require(text.isNotBlank()) {
-            if (isPdf(uri, displayName)) {
-                "No extractable text in this PDF — probably scanned pages (images). OCR is not supported yet."
-            } else "document is empty"
+            when {
+                isImage(uri, displayName) -> "No text recognised in this image."
+                isPdf(uri, displayName) -> "No text recognised in this PDF (even via OCR)."
+                else -> "Document is empty."
+            }
         }
         val truncated = if (text.length > MAX_CHARS) text.substring(0, MAX_CHARS) else text
         val id = UUID.randomUUID().toString()
@@ -239,6 +259,71 @@ class UserDocumentStore @Inject constructor(
         val mime = context.contentResolver.getType(uri)
         if (mime == "application/pdf") return true
         return displayName.endsWith(".pdf", ignoreCase = true)
+    }
+
+    private fun isImage(uri: Uri, displayName: String): Boolean {
+        val mime = context.contentResolver.getType(uri)
+        if (mime?.startsWith("image/") == true) return true
+        val lower = displayName.lowercase()
+        return lower.endsWith(".jpg") || lower.endsWith(".jpeg") ||
+            lower.endsWith(".png") || lower.endsWith(".webp")
+    }
+
+    /** OCRs a single image file via ML Kit. */
+    private suspend fun extractImageText(uri: Uri): String {
+        val bitmap = context.contentResolver.openInputStream(uri).use { input ->
+            requireNotNull(input) { "could not open image" }
+            BitmapFactory.decodeStream(input)
+                ?: throw IllegalArgumentException("Could not decode image.")
+        }
+        return try {
+            ocr.recognize(bitmap).trim()
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
+    /**
+     * Fallback for PDFs without extractable text (scanned pages, image-only).
+     * Renders each page to a bitmap via the platform [PdfRenderer] and runs
+     * OCR on it. PdfRenderer needs a seekable FileDescriptor, so we copy the
+     * URI to a temp file first.
+     */
+    private suspend fun extractScannedPdfText(uri: Uri): String {
+        val temp = File(context.cacheDir, "ocr-${System.currentTimeMillis()}.pdf")
+        try {
+            context.contentResolver.openInputStream(uri).use { input ->
+                requireNotNull(input) { "could not open PDF" }
+                temp.outputStream().use { output -> input.copyTo(output) }
+            }
+            return ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    val sb = StringBuilder()
+                    for (i in 0 until renderer.pageCount) {
+                        renderer.openPage(i).use { page ->
+                            // 2x device density gives ML Kit enough resolution
+                            // without exploding memory on long PDFs.
+                            val w = page.width * 2
+                            val h = page.height * 2
+                            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                            page.render(bitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_DISPLAY)
+                            try {
+                                val pageText = ocr.recognize(bitmap).trim()
+                                if (pageText.isNotEmpty()) {
+                                    if (sb.isNotEmpty()) sb.append("\n\n")
+                                    sb.append(pageText)
+                                }
+                            } finally {
+                                bitmap.recycle()
+                            }
+                        }
+                    }
+                    sb.toString()
+                }
+            }
+        } finally {
+            temp.delete()
+        }
     }
 
     private fun readText(uri: Uri): String =

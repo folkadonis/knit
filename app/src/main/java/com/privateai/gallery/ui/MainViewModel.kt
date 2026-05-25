@@ -55,7 +55,9 @@ class MainViewModel @Inject constructor(
 
     private val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
 
-    private val _wifiOnly = MutableStateFlow(prefs.getBoolean(KEY_WIFI_ONLY, true))
+    // Default OFF: don't gate first-run downloads on Wi-Fi. Users can opt in
+    // via Settings if they want to protect mobile data on subsequent fetches.
+    private val _wifiOnly = MutableStateFlow(prefs.getBoolean(KEY_WIFI_ONLY, false))
     val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
 
     fun setWifiOnly(value: Boolean) {
