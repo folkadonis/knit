@@ -96,6 +96,13 @@ class RoomConversationStore @Inject constructor(
         )
     }
 
+    override suspend fun setTitle(agentId: String, contextKey: String, sessionId: String, title: String) {
+        val conv = db.conversations().firstForSession(agentId, contextKey, sessionId) ?: return
+        db.conversations().setTitle(conv.conversationId, title)
+        // touch() so the chats list re-sorts/refreshes on the live flow.
+        db.conversations().touch(conv.conversationId, System.currentTimeMillis())
+    }
+
     override suspend fun deleteSession(agentId: String, contextKey: String, sessionId: String) {
         db.conversations().deleteSession(agentId, contextKey, sessionId)
     }

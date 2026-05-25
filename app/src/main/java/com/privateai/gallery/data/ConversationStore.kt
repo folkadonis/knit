@@ -51,6 +51,10 @@ interface ConversationStore {
      *  an agent. */
     suspend fun mostRecentSession(agentId: String, contextKey: String = ""): ConversationSummary?
 
+    /** Renames a session (or sets an initial title if it had none). No-op if
+     *  the session doesn't exist. Pass an empty string to clear the title. */
+    suspend fun setTitle(agentId: String, contextKey: String = "", sessionId: String = "", title: String)
+
     /** Deletes a single session if it exists. */
     suspend fun deleteSession(agentId: String, contextKey: String = "", sessionId: String = "")
 

@@ -33,6 +33,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -554,6 +555,85 @@ private fun ChatRow(
 }
 
 /**
+ * The headline block in the chat top bar: title (when set) above agent + model.
+ * Long-press anywhere on the block to rename the session.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun ChatHeadlineBlock(
+    title: String?,
+    agentName: String,
+    modelName: String?,
+    onRename: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val headline = title ?: agentName
+    Column(
+        modifier = modifier.combinedClickable(
+            onClick = {},
+            onLongClick = onRename,
+        ),
+    ) {
+        Text(headline, style = KnitTheme.typography.h3, color = KnitTheme.colors.ink, maxLines = 1)
+        Text(
+            listOfNotNull(
+                if (title != null) agentName else null,
+                modelName,
+            ).joinToString(" · "),
+            style = KnitTheme.typography.caption,
+            color = KnitTheme.colors.smoke,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun RenameSessionDialog(
+    initial: String,
+    onSave: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Rename this chat", style = KnitTheme.typography.h3) },
+        text = {
+            Column {
+                Text(
+                    "Long-press the chat title any time to rename.",
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.smoke,
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it.take(60) },
+                    singleLine = true,
+                    placeholder = {
+                        Text("Title", style = KnitTheme.typography.body, color = KnitTheme.colors.mist)
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = { onSave(text) },
+                enabled = text.trim().isNotEmpty(),
+            ) {
+                Text("Save", color = KnitTheme.colors.brandPrimary)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Cancel", color = KnitTheme.colors.smoke)
+            }
+        },
+        containerColor = KnitTheme.colors.surfaceWhite,
+    )
+}
+
+/**
  * Spec'd agent gallery card: warm-white surface, hairline Linen border,
  * agent icon in a Plum-50 rounded square on the left, name + description
  * to its right.
@@ -629,6 +709,7 @@ private fun ChattingScreen(
         } else sessionId
         chatViewModel.setAgent(agent.agentId, agent.systemPrompt, agent.usesTools, context, resolved)
     }
+    var renaming by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxSize()) {
         // Top bar — hairline under it separates from chat per spec.
         Row(
@@ -651,22 +732,13 @@ private fun ChattingScreen(
                 )
             }
             Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                // Title (when the session has one) reads as the headline;
-                // agent name falls to the subtitle. Untitled sessions show the
-                // agent name in the headline as before.
-                val headline = chatUi.title ?: agent.name
-                Text(headline, style = KnitTheme.typography.h3, color = KnitTheme.colors.ink, maxLines = 1)
-                Text(
-                    listOfNotNull(
-                        if (chatUi.title != null) agent.name else null,
-                        modelName,
-                    ).joinToString(" · "),
-                    style = KnitTheme.typography.caption,
-                    color = KnitTheme.colors.smoke,
-                    maxLines = 1,
-                )
-            }
+            ChatHeadlineBlock(
+                title = chatUi.title,
+                agentName = agent.name,
+                modelName = modelName,
+                onRename = { renaming = true },
+                modifier = Modifier.weight(1f),
+            )
             TextButton(onClick = onNewChat) {
                 Text("New", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
             }
@@ -675,6 +747,17 @@ private fun ChattingScreen(
             }
         }
         HorizontalDivider(color = KnitTheme.colors.borderDefault, thickness = 0.5.dp)
+
+        if (renaming) {
+            RenameSessionDialog(
+                initial = chatUi.title ?: "",
+                onSave = { newTitle ->
+                    chatViewModel.updateTitle(newTitle)
+                    renaming = false
+                },
+                onDismiss = { renaming = false },
+            )
+        }
 
         if (agent.agentId == "my-doc") {
             UserDocumentBar()

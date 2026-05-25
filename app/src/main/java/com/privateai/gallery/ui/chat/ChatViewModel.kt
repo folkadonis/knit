@@ -86,6 +86,18 @@ class ChatViewModel @Inject constructor(
         }
     }
 
+    /** Renames the active session. Persists immediately. */
+    fun updateTitle(newTitle: String) {
+        val key = current ?: return
+        val trimmed = newTitle.trim()
+        if (trimmed.isBlank()) return
+        titles[key] = trimmed
+        _uiState.update { it.copy(title = trimmed) }
+        viewModelScope.launch {
+            store.setTitle(key.agentId, key.contextKey, key.sessionId, trimmed)
+        }
+    }
+
     /** Clears all in-memory caches AND the persisted store. Called on model switch. */
     fun clearAll() {
         histories.clear()

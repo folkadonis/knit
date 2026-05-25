@@ -53,6 +53,9 @@ class ChatViewModelTest {
         override suspend fun allConversations() = emptyList<com.privateai.gallery.data.ConversationSummary>()
         override fun observeConversations() = kotlinx.coroutines.flow.flowOf(emptyList<com.privateai.gallery.data.ConversationSummary>())
         override suspend fun mostRecentSession(agentId: String, contextKey: String) = null
+        override suspend fun setTitle(agentId: String, contextKey: String, sessionId: String, title: String) {
+            // No-op: tests don't exercise titles directly.
+        }
         override suspend fun deleteSession(agentId: String, contextKey: String, sessionId: String) {
             turns.remove(Triple(agentId, contextKey, sessionId))
         }
