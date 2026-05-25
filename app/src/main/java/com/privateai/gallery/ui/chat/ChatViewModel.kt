@@ -12,11 +12,14 @@ import com.privateai.gallery.tools.ToolCallParser
 import com.privateai.gallery.tools.ToolRegistry
 import com.privateai.gallery.tools.WEB_SEARCH_PROMPT_ADDENDUM
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 data class ChatMessage(
@@ -71,6 +74,9 @@ class ChatViewModel @Inject constructor(
     /** True when the active session has the in-chat web search toggle on. */
     val webSearchOn: StateFlow<Boolean> = _webSearchOn.asStateFlow()
 
+    /** Handle to the in-flight send() coroutine so [stop] can cancel it. */
+    private var activeJob: Job? = null
+
     /**
      * Activates an (agent, context, session) conversation. Suspends so the
      * caller (a Compose LaunchedEffect) awaits the load before the user can
@@ -104,6 +110,12 @@ class ChatViewModel @Inject constructor(
         if (current == key) {
             _uiState.value = ChatUiState(messages = histories[key]!!.toList(), title = titles[key])
         }
+    }
+
+    /** Cancels the in-flight reply, if any. The partial text already streamed
+     *  is preserved on screen and persisted (via [NonCancellable] cleanup). */
+    fun stop() {
+        activeJob?.cancel()
     }
 
     /** Toggles web search for the active session. No-op if no session is active. */
@@ -160,7 +172,7 @@ class ChatViewModel @Inject constructor(
             title = titles[key],
         )
 
-        viewModelScope.launch {
+        activeJob = viewModelScope.launch {
             store.append(
                 agentId = key.agentId,
                 contextKey = key.contextKey,
@@ -188,8 +200,8 @@ class ChatViewModel @Inject constructor(
             val onToken: () -> Unit = { tokenCounter[0] = tokenCounter[0] + 1 }
             val startedAt = System.nanoTime()
 
-            val finalText = try {
-                if (usesTools) {
+            try {
+                val produced = if (usesTools) {
                     runToolLoop(template, systemForThisTurn, priorTurns, text, updateLive, onToken)
                 } else {
                     val turns = priorTurns + ("user" to text)
@@ -200,6 +212,9 @@ class ChatViewModel @Inject constructor(
                         onToken,
                     )
                 }
+                // Normal completion: lock in the full text (covers JSON-suppressed
+                // assistant turns where updateLive never wrote it).
+                history[assistantIndex] = history[assistantIndex].copy(content = produced)
             } finally {
                 val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
                 history[assistantIndex] = history[assistantIndex].copy(
@@ -209,19 +224,22 @@ class ChatViewModel @Inject constructor(
                 if (current == key) {
                     _uiState.update { it.copy(messages = history.toList(), generating = false) }
                 }
-            }
-
-            if (finalText.isNotEmpty()) {
+                // Persist the (possibly partial) reply with NonCancellable so
+                // a Stop tap still saves what the user already saw.
                 val final = history[assistantIndex]
-                store.append(
-                    agentId = key.agentId,
-                    contextKey = key.contextKey,
-                    sessionId = key.sessionId,
-                    role = "assistant",
-                    content = finalText,
-                    latencyMs = final.latencyMs,
-                    tokens = final.tokens,
-                )
+                if (final.content.isNotEmpty()) {
+                    withContext(NonCancellable) {
+                        store.append(
+                            agentId = key.agentId,
+                            contextKey = key.contextKey,
+                            sessionId = key.sessionId,
+                            role = "assistant",
+                            content = final.content,
+                            latencyMs = final.latencyMs,
+                            tokens = final.tokens,
+                        )
+                    }
+                }
             }
         }
     }

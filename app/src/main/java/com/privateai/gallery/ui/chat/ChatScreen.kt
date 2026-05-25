@@ -91,6 +91,7 @@ fun ChatScreen(
             input = input,
             onInputChange = { input = it },
             enabled = !state.generating,
+            generating = state.generating,
             onSend = {
                 val text = input.trim()
                 if (text.isNotEmpty()) {
@@ -98,6 +99,7 @@ fun ChatScreen(
                     input = ""
                 }
             },
+            onStop = { viewModel.stop() },
         )
     }
 }
@@ -204,7 +206,9 @@ private fun ChatInputBar(
     input: String,
     onInputChange: (String) -> Unit,
     enabled: Boolean,
+    generating: Boolean,
     onSend: () -> Unit,
+    onStop: () -> Unit,
 ) {
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
@@ -229,23 +233,25 @@ private fun ChatInputBar(
             ),
         )
         Spacer(Modifier.size(8.dp))
-        // Plum circle send button per spec.
+        // Flips between send (Plum, ↑) and stop (Peach 700, ■) so the user
+        // can abort a runaway reply or a tool loop without backgrounding.
+        val isStop = generating
         Surface(
             shape = CircleShape,
-            color = if (enabled && input.isNotBlank()) {
-                KnitTheme.colors.brandPrimary
-            } else {
-                KnitTheme.colors.mist
+            color = when {
+                isStop -> KnitTheme.colors.peach700
+                enabled && input.isNotBlank() -> KnitTheme.colors.brandPrimary
+                else -> KnitTheme.colors.mist
             },
             modifier = Modifier.size(44.dp),
         ) {
             IconButton(
-                onClick = onSend,
-                enabled = enabled && input.isNotBlank(),
+                onClick = if (isStop) onStop else onSend,
+                enabled = isStop || (enabled && input.isNotBlank()),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 Text(
-                    "↑",
+                    if (isStop) "■" else "↑",
                     style = KnitTheme.typography.h3.copy(textAlign = TextAlign.Center),
                     color = KnitTheme.colors.cream,
                 )
