@@ -15,8 +15,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /**
- * Surfaces the user-imported document to the UI: read-only state plus a
- * couple of action triggers. The actual file I/O lives in [UserDocumentStore].
+ * UI binding for the user document library: read-only library state plus
+ * trigger functions for import / setActive / remove / clearAll. The actual
+ * file I/O and encryption live in [UserDocumentStore].
  */
 @HiltViewModel
 class UserDocumentViewModel @Inject constructor(
@@ -24,9 +25,8 @@ class UserDocumentViewModel @Inject constructor(
     private val store: UserDocumentStore,
 ) : ViewModel() {
 
-    val imported: StateFlow<UserDocumentStore.Imported?> = store.imported
+    val library: StateFlow<UserDocumentStore.Library> = store.library
 
-    /** Result of the last import attempt; null while idle / successful. */
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
@@ -35,15 +35,23 @@ class UserDocumentViewModel @Inject constructor(
         viewModelScope.launch {
             _error.value = null
             try {
-                store.importFromUri(uri, displayName)
+                store.import(uri, displayName)
             } catch (e: Exception) {
                 _error.value = e.message ?: "Could not read that file."
             }
         }
     }
 
+    fun setActive(id: String) {
+        viewModelScope.launch { store.setActive(id) }
+    }
+
+    fun remove(id: String) {
+        viewModelScope.launch { store.remove(id) }
+    }
+
     fun clear() {
-        viewModelScope.launch { store.clear() }
+        viewModelScope.launch { store.clearAll() }
     }
 
     fun dismissError() { _error.value = null }

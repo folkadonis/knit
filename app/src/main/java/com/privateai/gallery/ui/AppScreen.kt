@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -12,11 +13,16 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -240,18 +246,19 @@ private fun ChattingScreen(
 
 @Composable
 private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) {
-    val imported by viewModel.imported.collectAsState()
+    val library by viewModel.library.collectAsState()
     val error by viewModel.error.collectAsState()
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.import(uri)
     }
+    val acceptedTypes = arrayOf("application/pdf", "text/plain", "text/markdown", "text/*")
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        if (imported == null) {
+        if (library.documents.isEmpty()) {
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(16.dp).fillMaxWidth(),
@@ -261,31 +268,30 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
                         "Pick a PDF, .txt, or .md file to chat with. Your file stays on this device.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Button(onClick = { picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/*")) }) {
+                    Button(onClick = { picker.launch(acceptedTypes) }) {
                         Text("Pick document")
                     }
                 }
             }
         } else {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
+            LazyRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        imported!!.fileName,
-                        style = MaterialTheme.typography.labelLarge,
-                    )
-                    Text(
-                        "${imported!!.charCount} chars",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                items(library.documents, key = { it.id }) { doc ->
+                    DocChip(
+                        doc = doc,
+                        isActive = doc.id == library.activeId,
+                        onSelect = { viewModel.setActive(doc.id) },
+                        onRemove = { viewModel.remove(doc.id) },
                     )
                 }
-                TextButton(onClick = {
-                    picker.launch(arrayOf("application/pdf", "text/plain", "text/markdown", "text/*"))
-                }) { Text("Replace") }
-                TextButton(onClick = { viewModel.clear() }) { Text("Remove") }
+                item {
+                    AssistChip(
+                        onClick = { picker.launch(acceptedTypes) },
+                        label = { Text("+ Add") },
+                    )
+                }
             }
         }
         error?.let { msg ->
@@ -300,6 +306,33 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
 }
 
 @Composable
+private fun DocChip(
+    doc: com.privateai.gallery.rag.UserDocumentStore.DocumentMeta,
+    isActive: Boolean,
+    onSelect: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val colors = if (isActive) {
+        FilterChipDefaults.filterChipColors(
+            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+            selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+        )
+    } else FilterChipDefaults.filterChipColors()
+    FilterChip(
+        selected = isActive,
+        onClick = onSelect,
+        label = { Text(doc.fileName, maxLines = 1) },
+        trailingIcon = {
+            TextButton(
+                onClick = onRemove,
+                contentPadding = PaddingValues(horizontal = 4.dp),
+            ) { Text("×", style = MaterialTheme.typography.labelLarge) }
+        },
+        colors = colors,
+    )
+}
+
+@Composable
 private fun SettingsScreen(
     modelName: String?,
     onClose: () -> Unit,
@@ -308,7 +341,8 @@ private fun SettingsScreen(
     userDocViewModel: UserDocumentViewModel = hiltViewModel(),
 ) {
     val wifiOnly by mainViewModel.wifiOnly.collectAsState()
-    val importedDoc by userDocViewModel.imported.collectAsState()
+    val library by userDocViewModel.library.collectAsState()
+    val hasDocs = library.documents.isNotEmpty()
     val modelsBytes = remember(modelName) { mainViewModel.downloadedModelsTotalBytes() }
 
     Column(
@@ -326,7 +360,7 @@ private fun SettingsScreen(
 
         SettingsSection("Privacy") {
             BulletLine("On-disk conversations are encrypted (AES-256, Keystore-bound)")
-            BulletLine("Imported document is encrypted on disk")
+            BulletLine("Imported documents are encrypted on disk")
             BulletLine("Inference runs on-device — no internet during chat")
             Spacer(Modifier.height(8.dp))
             OutlinedButton(
@@ -335,9 +369,11 @@ private fun SettingsScreen(
             ) { Text("Wipe all conversations") }
             OutlinedButton(
                 onClick = { userDocViewModel.clear() },
-                enabled = importedDoc != null,
+                enabled = hasDocs,
                 modifier = Modifier.fillMaxWidth(),
-            ) { Text(if (importedDoc != null) "Wipe imported document" else "No imported document") }
+            ) {
+                Text(if (hasDocs) "Wipe all imported documents (${library.documents.size})" else "No imported documents")
+            }
         }
 
         SettingsSection("Downloads") {

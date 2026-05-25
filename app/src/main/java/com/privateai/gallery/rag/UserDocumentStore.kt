@@ -17,70 +17,74 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * One user-imported document at a time, surfaced through a stable agent id.
+ * Multi-document library for the BYO agent.
  *
- * The text content is written to an [EncryptedFile] (AES-256-GCM) keyed off
- * the Android Keystore-backed [KeyVault.masterKey] — same protection profile
- * as the conversation DB. The document never leaves the device, and is
- * unreadable from a phone backup or root pull without the Keystore root.
+ * Each document's text is written to its own [EncryptedFile] under
+ * `files/user_docs/<id>.enc` (AES-256-GCM, Keystore-bound). A small plaintext
+ * `library.json` holds the list (id, filename, char count, imported timestamp)
+ * and which doc is active. The active doc is what RAG queries against; the
+ * user picks via the chat screen's chip strip.
  *
- * Replacing the document discards the prior one. A small plaintext metadata
- * file (filename + char count, no content) is kept alongside so the UI can
- * show the document chip without having to decrypt on every launch.
+ * Documents are independent — wiping/replacing one leaves the others alone.
+ *
+ * Single-doc files from earlier builds (`user_doc.enc` + `user_doc.meta`) are
+ * migrated into the library on first access.
  */
 @Singleton
 class UserDocumentStore @Inject constructor(
     @ApplicationContext private val context: Context,
     private val keys: KeyVault,
 ) {
-    data class Imported(val fileName: String, val charCount: Int)
+    @Serializable
+    data class DocumentMeta(
+        val id: String,
+        val fileName: String,
+        val charCount: Int,
+        val importedAt: Long,
+    )
 
     @Serializable
-    private data class Meta(val name: String, val chars: Int)
+    data class Library(
+        val documents: List<DocumentMeta> = emptyList(),
+        val activeId: String? = null,
+    )
 
     private val json = Json { ignoreUnknownKeys = true }
 
-    private val _imported = MutableStateFlow<Imported?>(null)
-    val imported: StateFlow<Imported?> = _imported.asStateFlow()
+    private val _library = MutableStateFlow(Library())
+    val library: StateFlow<Library> = _library.asStateFlow()
 
-    private val docFile: File get() = File(context.filesDir, "user_doc.enc")
-    private val metaFile: File get() = File(context.filesDir, "user_doc.meta")
+    private val docsDir: File get() = File(context.filesDir, "user_docs").apply { mkdirs() }
+    private val libraryFile: File get() = File(context.filesDir, "library.json")
+    private fun docFile(id: String): File = File(docsDir, "$id.enc")
 
-    // Legacy files from before encryption. Migrated on first use.
-    private val legacyDocFile: File get() = File(context.filesDir, "user_doc.txt")
-    private val legacyNameFile: File get() = File(context.filesDir, "user_doc.name")
+    // Legacy paths from the single-doc era.
+    private val legacyDoc: File get() = File(context.filesDir, "user_doc.enc")
+    private val legacyMeta: File get() = File(context.filesDir, "user_doc.meta")
+    private val legacyDocPlain: File get() = File(context.filesDir, "user_doc.txt")
+    private val legacyNamePlain: File get() = File(context.filesDir, "user_doc.name")
 
-    private var index: Retriever? = null
+    private val retrievers = mutableMapOf<String, Retriever>()
     private val lock = Mutex()
 
     init {
-        // Cheap synchronous restore of the chip metadata. Migration of any
-        // legacy plaintext doc happens lazily inside [retriever]/[importFromUri]
-        // because it does file I/O and needs to run off the main thread.
-        if (metaFile.exists()) {
-            runCatching {
-                val m = json.decodeFromString(Meta.serializer(), metaFile.readText())
-                _imported.value = Imported(m.name, m.chars)
-            }
-        } else if (legacyDocFile.exists() && legacyNameFile.exists()) {
-            // Surface the legacy doc immediately; the actual migration runs
-            // on next retriever() / importFromUri() call.
-            val name = runCatching { legacyNameFile.readText() }.getOrNull() ?: "document.txt"
-            _imported.value = Imported(name, legacyDocFile.length().toInt())
-        }
+        // Synchronous fast path: migrate (if needed) and load metadata. The
+        // file moves below are kilobytes-of-encrypted-bytes at most and run
+        // once per install, so blocking ctor is acceptable.
+        migrateLegacyIfPresent()
+        _library.value = loadLibrary()
     }
 
     /**
-     * Imports a file picked via SAF. PDFs are extracted via PdfBox; everything
-     * else is read as UTF-8 text. The result is written to the encrypted
-     * on-disk file (replacing any previous import) and the in-memory retriever
-     * is invalidated so the next query rebuilds it.
+     * Imports a new file into the library and makes it the active doc.
+     * Returns the new doc id.
      */
-    suspend fun importFromUri(uri: Uri, displayName: String): Int = withContext(Dispatchers.IO) {
+    suspend fun import(uri: Uri, displayName: String): String = withContext(Dispatchers.IO) {
         val text = if (isPdf(uri, displayName)) extractPdfText(uri) else readText(uri)
         require(text.isNotBlank()) {
             if (isPdf(uri, displayName)) {
@@ -88,89 +92,148 @@ class UserDocumentStore @Inject constructor(
             } else "document is empty"
         }
         val truncated = if (text.length > MAX_CHARS) text.substring(0, MAX_CHARS) else text
+        val id = UUID.randomUUID().toString()
 
         lock.withLock {
-            writeEncrypted(truncated)
-            writeMeta(displayName, truncated.length)
-            index = null
-            // Migration done implicitly: any legacy files are stale once the
-            // user picks a new doc — wipe them.
-            deleteLegacy()
+            writeEncrypted(docFile(id), truncated)
+            val meta = DocumentMeta(
+                id = id,
+                fileName = displayName,
+                charCount = truncated.length,
+                importedAt = System.currentTimeMillis(),
+            )
+            val updated = _library.value.copy(
+                documents = _library.value.documents + meta,
+                activeId = id,
+            )
+            persistLibrary(updated)
+            _library.value = updated
         }
-        _imported.value = Imported(displayName, truncated.length)
-        truncated.length
+        id
     }
 
-    /** Removes the imported document. */
-    suspend fun clear() = withContext(Dispatchers.IO) {
+    /** Sets the active document. No-op if [id] isn't in the library. */
+    suspend fun setActive(id: String) = withContext(Dispatchers.IO) {
         lock.withLock {
-            index = null
-            docFile.delete()
-            metaFile.delete()
-            deleteLegacy()
-            _imported.value = null
+            if (_library.value.documents.none { it.id == id }) return@withLock
+            val updated = _library.value.copy(activeId = id)
+            persistLibrary(updated)
+            _library.value = updated
         }
     }
 
-    /** Returns a built retriever, lazily building it on first use. */
+    /** Removes a document. If it was active, the first remaining doc becomes active. */
+    suspend fun remove(id: String) = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val remaining = _library.value.documents.filterNot { it.id == id }
+            val newActive = when {
+                _library.value.activeId != id -> _library.value.activeId
+                else -> remaining.firstOrNull()?.id
+            }
+            docFile(id).delete()
+            retrievers.remove(id)
+            val updated = Library(documents = remaining, activeId = newActive)
+            persistLibrary(updated)
+            _library.value = updated
+        }
+    }
+
+    /** Wipes every imported document. */
+    suspend fun clearAll() = withContext(Dispatchers.IO) {
+        lock.withLock {
+            _library.value.documents.forEach { docFile(it.id).delete() }
+            retrievers.clear()
+            libraryFile.delete()
+            _library.value = Library()
+        }
+    }
+
+    /** Returns a retriever for the currently active doc, lazily built. */
     suspend fun retriever(): Retriever? = lock.withLock {
-        if (index != null) return@withLock index
-        migrateLegacyIfNeeded()
-        val text = readDocOrNull() ?: return@withLock null
+        val activeId = _library.value.activeId ?: return@withLock null
+        retrievers[activeId]?.let { return@withLock it }
+        val file = docFile(activeId)
+        if (!file.exists()) return@withLock null
+        val text = readEncrypted(file)
         val chunks = Chunker.chunk(text)
         if (chunks.isEmpty()) return@withLock null
-        Bm25Index(chunks).also { index = it }
+        Bm25Index(chunks).also { retrievers[activeId] = it }
     }
 
-    // --- internal ---
+    // --- migration ---
 
-    private fun readDocOrNull(): String? = when {
-        docFile.exists() -> readEncrypted()
-        legacyDocFile.exists() -> legacyDocFile.readText()
-        else -> null
+    private fun migrateLegacyIfPresent() {
+        if (libraryFile.exists()) return // already on the new format
+
+        // Era 1 (encrypted single doc): user_doc.enc + user_doc.meta
+        if (legacyDoc.exists() && legacyMeta.exists()) {
+            val meta = runCatching {
+                json.decodeFromString(LegacyMeta.serializer(), legacyMeta.readText())
+            }.getOrNull()
+            val name = meta?.name ?: "document"
+            val chars = meta?.chars ?: 0
+            val id = UUID.randomUUID().toString()
+            docsDir.mkdirs()
+            legacyDoc.renameTo(docFile(id))
+            legacyMeta.delete()
+            val library = Library(
+                documents = listOf(DocumentMeta(id, name, chars, System.currentTimeMillis())),
+                activeId = id,
+            )
+            persistLibrary(library)
+            return
+        }
+
+        // Era 0 (plaintext single doc): user_doc.txt + user_doc.name.
+        // Re-encrypt the content as a new library entry, then delete plaintext.
+        if (legacyDocPlain.exists()) {
+            val text = legacyDocPlain.readText()
+            val name = runCatching { legacyNamePlain.readText() }.getOrNull() ?: "document"
+            if (text.isNotBlank()) {
+                val id = UUID.randomUUID().toString()
+                docsDir.mkdirs()
+                writeEncrypted(docFile(id), text)
+                val library = Library(
+                    documents = listOf(DocumentMeta(id, name, text.length, System.currentTimeMillis())),
+                    activeId = id,
+                )
+                persistLibrary(library)
+            }
+            legacyDocPlain.delete()
+            legacyNamePlain.delete()
+        }
     }
 
-    /**
-     * Reads any pre-encryption plaintext doc, writes it back encrypted, and
-     * deletes the originals. Safe to call repeatedly — no-op when there's
-     * nothing to migrate. Caller must hold [lock].
-     */
-    private fun migrateLegacyIfNeeded() {
-        if (docFile.exists()) return // already encrypted
-        if (!legacyDocFile.exists()) return
-        val text = legacyDocFile.readText()
-        val name = runCatching { legacyNameFile.readText() }.getOrNull() ?: "document.txt"
-        writeEncrypted(text)
-        writeMeta(name, text.length)
-        deleteLegacy()
-        _imported.value = Imported(name, text.length)
+    @Serializable
+    private data class LegacyMeta(val name: String, val chars: Int)
+
+    // --- persistence helpers ---
+
+    private fun loadLibrary(): Library = runCatching {
+        if (libraryFile.exists()) json.decodeFromString(Library.serializer(), libraryFile.readText())
+        else Library()
+    }.getOrElse { Library() }
+
+    private fun persistLibrary(lib: Library) {
+        libraryFile.writeText(json.encodeToString(Library.serializer(), lib))
     }
 
-    private fun deleteLegacy() {
-        legacyDocFile.delete()
-        legacyNameFile.delete()
-    }
-
-    private fun encryptedDoc(): EncryptedFile = EncryptedFile.Builder(
+    private fun encryptedDoc(file: File): EncryptedFile = EncryptedFile.Builder(
         context,
-        docFile,
+        file,
         keys.masterKey,
         EncryptedFile.FileEncryptionScheme.AES256_GCM_HKDF_4KB,
     ).build()
 
-    private fun writeEncrypted(text: String) {
-        // EncryptedFile.openFileOutput throws if the target already exists; we
-        // always wipe first so writes are idempotent.
-        if (docFile.exists()) docFile.delete()
-        encryptedDoc().openFileOutput().use { out -> out.write(text.toByteArray()) }
+    private fun writeEncrypted(file: File, text: String) {
+        if (file.exists()) file.delete()
+        encryptedDoc(file).openFileOutput().use { out -> out.write(text.toByteArray()) }
     }
 
-    private fun readEncrypted(): String =
-        encryptedDoc().openFileInput().bufferedReader().use { it.readText() }
+    private fun readEncrypted(file: File): String =
+        encryptedDoc(file).openFileInput().bufferedReader().use { it.readText() }
 
-    private fun writeMeta(name: String, chars: Int) {
-        metaFile.writeText(json.encodeToString(Meta.serializer(), Meta(name, chars)))
-    }
+    // --- import helpers ---
 
     private fun isPdf(uri: Uri, displayName: String): Boolean {
         val mime = context.contentResolver.getType(uri)
@@ -201,8 +264,6 @@ class UserDocumentStore @Inject constructor(
     }
 
     private companion object {
-        // ~200 pages of typical text. Past this, BM25 retrieval gets noisy and
-        // memory/chunking time isn't worth it for the rare gigantic doc.
         const val MAX_CHARS = 500_000
     }
 }
