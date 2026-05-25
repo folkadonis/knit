@@ -1,10 +1,20 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Window background uses Knit Cream so the splash/cold-start frame
-         doesn't flash pure white before Compose draws. Status bar / nav
-         bar stay system default; the Knit Compose theme paints everything
-         from setContent onward. -->
+    <!-- Post-splash app theme: cream window background so cold-start frames
+         don't flash pure white before Compose draws. Status bar / nav bar
+         stay system default; the Knit Compose theme paints from setContent. -->
     <style name="Theme.PrivateAIGallery" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/knit_cream</item>
+    </style>
+
+    <!-- Splash theme: launches the activity, shows the Knit lattice mark on a
+         cream background for the brief moment before MainActivity is ready,
+         then hands off to Theme.PrivateAIGallery. SplashScreen API handles
+         the fade-out transition automatically. -->
+    <style name="Theme.Knit.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/knit_cream</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="windowSplashScreenAnimationDuration">600</item>
+        <item name="postSplashScreenTheme">@style/Theme.PrivateAIGallery</item>
     </style>
 </resources>

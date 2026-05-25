@@ -45,6 +45,7 @@ sqlcipher = { module = "net.zetetic:sqlcipher-android", version = "4.6.1" }
 androidx-sqlite = { module = "androidx.sqlite:sqlite", version = "2.4.0" }
 security-crypto = { module = "androidx.security:security-crypto", version = "1.1.0-alpha06" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version = "16.0.1" }
+androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version = "1.0.1" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

@@ -1,5 +1,7 @@
 package com.privateai.gallery.ui
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -32,13 +35,17 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.CardDefaults
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import com.privateai.gallery.ui.theme.KnitTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -97,28 +104,7 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
                         viewModel.switchModel()
                     }) { Text("Switch model") }
                 }
-                s.agents.forEach { agent ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { viewModel.selectAgent(agent) },
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                agent.icon,
-                                style = MaterialTheme.typography.headlineMedium,
-                                modifier = Modifier.padding(end = 16.dp),
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(agent.name, style = MaterialTheme.typography.titleMedium)
-                                Text(agent.description, style = MaterialTheme.typography.bodySmall)
-                            }
-                        }
-                    }
-                }
+                s.agents.forEach { agent -> AgentCard(agent, onClick = { viewModel.selectAgent(agent) }) }
             }
         }
 
@@ -167,6 +153,55 @@ private fun LoadingBlock(label: String) {
     ) {
         CircularProgressIndicator()
         Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/**
+ * Spec'd agent gallery card: warm-white surface, hairline Linen border,
+ * agent icon in a Plum-50 rounded square on the left, name + description
+ * to its right.
+ */
+@Composable
+private fun AgentCard(agent: AgentSpec, onClick: () -> Unit) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(KnitTheme.radius.lg),
+        colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.surfaceWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(KnitTheme.colors.plum50),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    agent.icon,
+                    style = KnitTheme.typography.h2,
+                    color = KnitTheme.colors.plum900,
+                )
+            }
+            Spacer(Modifier.width(14.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    agent.name,
+                    style = KnitTheme.typography.h3,
+                    color = KnitTheme.colors.ink,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    agent.description,
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.smoke,
+                )
+            }
+        }
     }
 }
 

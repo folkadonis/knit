@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
 import androidx.core.content.ContextCompat
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import com.privateai.gallery.ui.theme.KnitTheme
 import dagger.hilt.android.AndroidEntryPoint
 
@@ -23,6 +24,9 @@ class MainActivity : ComponentActivity() {
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* no-op */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Install before super.onCreate so the splash theme hands off to the
+        // post-splash theme cleanly. SplashScreen API handles the fade-out.
+        installSplashScreen()
         super.onCreate(savedInstanceState)
         maybeRequestNotificationPermission()
         setContent {

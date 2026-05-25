@@ -52,6 +52,7 @@ dependencies {
     implementation(libs.androidx.sqlite)
     implementation(libs.security.crypto)
     implementation(libs.mlkit.text.recognition)
+    implementation(libs.androidx.core.splashscreen)
     implementation(project(":llama"))
 
     testImplementation(libs.junit)

@@ -1,24 +1,35 @@
 package com.privateai.gallery.ui.chat
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,9 +40,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.privateai.gallery.ui.theme.KnitTheme
 
 @Composable
 fun ChatScreen(
@@ -42,7 +55,6 @@ fun ChatScreen(
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
 
-    // Auto-scroll to bottom as messages or streamed content change.
     LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content) {
         if (state.messages.isNotEmpty()) {
             listState.animateScrollToItem(state.messages.size - 1)
@@ -54,45 +66,39 @@ fun ChatScreen(
             EmptyChatHints(
                 examples = examples,
                 enabled = !state.generating,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 20.dp),
                 onSend = { text -> viewModel.send(text) },
             )
         } else {
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
             ) {
-                items(state.messages) { msg -> MessageBubble(msg) }
+                items(state.messages, key = { it.hashCode() }) { msg ->
+                    AnimatedVisibility(
+                        visible = true,
+                        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 4 }),
+                    ) {
+                        MessageBubble(msg)
+                    }
+                }
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            OutlinedTextField(
-                value = input,
-                onValueChange = { input = it },
-                modifier = Modifier.weight(1f),
-                placeholder = { Text("Message") },
-                enabled = !state.generating,
-                maxLines = 4,
-            )
-            Button(
-                onClick = {
-                    val text = input.trim()
-                    if (text.isNotEmpty()) {
-                        viewModel.send(text)
-                        input = ""
-                    }
-                },
-                enabled = !state.generating && input.isNotBlank(),
-                modifier = Modifier.padding(start = 8.dp),
-            ) {
-                Text("Send")
-            }
-        }
+        ChatInputBar(
+            input = input,
+            onInputChange = { input = it },
+            enabled = !state.generating,
+            onSend = {
+                val text = input.trim()
+                if (text.isNotEmpty()) {
+                    viewModel.send(text)
+                    input = ""
+                }
+            },
+        )
     }
 }
 
@@ -104,14 +110,14 @@ private fun EmptyChatHints(
     modifier: Modifier = Modifier,
 ) {
     Column(
-        modifier = modifier.verticalScroll(rememberScrollState()),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Box(modifier = Modifier.weight(1f, fill = false))
         Text(
-            "Try one of these to start:",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            "TRY ONE TO START",
+            style = KnitTheme.typography.overline,
+            color = KnitTheme.colors.smoke,
+            modifier = Modifier.padding(bottom = 4.dp),
         )
         examples.forEach { example ->
             AssistChip(
@@ -120,40 +126,116 @@ private fun EmptyChatHints(
                 label = {
                     Text(
                         example,
-                        style = MaterialTheme.typography.bodyMedium,
-                        // Wrap on long lines so chips don't truncate.
+                        style = KnitTheme.typography.body,
                         maxLines = 4,
                     )
                 },
+                shape = RoundedCornerShape(KnitTheme.radius.lg),
+                colors = AssistChipDefaults.assistChipColors(
+                    containerColor = KnitTheme.colors.surfaceWhite,
+                    labelColor = KnitTheme.colors.ink,
+                ),
+                border = AssistChipDefaults.assistChipBorder(
+                    enabled = enabled,
+                    borderColor = KnitTheme.colors.borderDefault,
+                    borderWidth = 1.dp,
+                ),
                 modifier = Modifier.fillMaxWidth(),
             )
         }
     }
 }
 
+/**
+ * Spec'd chat bubble shape — `RoundedCornerShape(18, 18, sharp, 18)` for the
+ * speaker's tail corner. User bubble right-aligned in Plum 50; assistant
+ * bubble left-aligned on warm white with a hairline Linen border.
+ */
 @Composable
 private fun MessageBubble(msg: ChatMessage) {
     val isUser = msg.role == "user"
-    val label = if (isUser) "You" else "Assistant"
     val alignment = if (isUser) Alignment.End else Alignment.Start
-    val container = if (isUser) {
-        MaterialTheme.colorScheme.primaryContainer
+    val bubbleShape = if (isUser) {
+        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
     } else {
-        MaterialTheme.colorScheme.surfaceVariant
+        RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 4.dp, bottomEnd = 18.dp)
     }
+    val container = if (isUser) KnitTheme.colors.plum50 else KnitTheme.colors.surfaceWhite
+    val textColor = if (isUser) KnitTheme.colors.plum900 else KnitTheme.colors.ink
 
-    Column(modifier = Modifier.fillMaxWidth(), horizontalAlignment = alignment) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp),
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+    ) {
+        // Cap bubble width at 80% so monologue bubbles wrap nicely.
+        Surface(
+            shape = bubbleShape,
+            color = container,
+            border = if (!isUser) {
+                androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.linen)
+            } else null,
+            modifier = Modifier
+                .padding(start = if (isUser) 48.dp else 0.dp, end = if (isUser) 0.dp else 48.dp),
+        ) {
+            Text(
+                text = msg.content.ifEmpty { "…" },
+                style = KnitTheme.typography.body.copy(color = textColor),
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            )
+        }
+    }
+    if (alignment == Alignment.Start) Spacer(Modifier.height(0.dp))
+}
+
+@Composable
+private fun ChatInputBar(
+    input: String,
+    onInputChange: (String) -> Unit,
+    enabled: Boolean,
+    onSend: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        OutlinedTextField(
+            value = input,
+            onValueChange = onInputChange,
+            modifier = Modifier.weight(1f),
+            placeholder = {
+                Text("Message", style = KnitTheme.typography.body, color = KnitTheme.colors.mist)
+            },
+            enabled = enabled,
+            maxLines = 4,
+            shape = RoundedCornerShape(24.dp),
+            textStyle = KnitTheme.typography.body,
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = KnitTheme.colors.borderFocused,
+                unfocusedBorderColor = KnitTheme.colors.borderEmphasized,
+                focusedContainerColor = KnitTheme.colors.surfaceWhite,
+                unfocusedContainerColor = KnitTheme.colors.surfaceWhite,
+            ),
         )
-        Card(colors = CardDefaults.cardColors(containerColor = container)) {
-            Box(modifier = Modifier.padding(12.dp)) {
+        Spacer(Modifier.size(8.dp))
+        // Plum circle send button per spec.
+        Surface(
+            shape = CircleShape,
+            color = if (enabled && input.isNotBlank()) {
+                KnitTheme.colors.brandPrimary
+            } else {
+                KnitTheme.colors.mist
+            },
+            modifier = Modifier.size(44.dp),
+        ) {
+            IconButton(
+                onClick = onSend,
+                enabled = enabled && input.isNotBlank(),
+                modifier = Modifier.fillMaxSize(),
+            ) {
                 Text(
-                    text = msg.content.ifEmpty { "…" },
-                    style = MaterialTheme.typography.bodyMedium,
+                    "↑",
+                    style = KnitTheme.typography.h3.copy(textAlign = TextAlign.Center),
+                    color = KnitTheme.colors.cream,
                 )
             }
         }
