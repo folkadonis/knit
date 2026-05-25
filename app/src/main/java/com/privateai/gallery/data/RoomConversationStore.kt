@@ -54,6 +54,11 @@ class RoomConversationStore @Inject constructor(
         }
     }
 
+    override suspend fun deleteConversation(agentId: String, contextKey: String) {
+        // Cascading FK on turns drops them with the conversation.
+        db.conversations().deleteByAgent(agentId, contextKey)
+    }
+
     override suspend fun clearAll() {
         // Cascading FK on turns drops them with the conversation.
         db.conversations().deleteAll()

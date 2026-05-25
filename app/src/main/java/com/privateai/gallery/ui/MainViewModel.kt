@@ -219,6 +219,14 @@ class MainViewModel @Inject constructor(
         _state.value = AppState.Chatting(agent)
     }
 
+    /** Deletes one conversation thread and refreshes the chats list. */
+    fun deleteConversation(summary: ConversationSummary) {
+        viewModelScope.launch {
+            conversations.deleteConversation(summary.agentId, summary.contextKey)
+            refreshChats()
+        }
+    }
+
     /** Backwards-compat entry point used by older call sites: opens the
      *  Settings tab if a model is loaded. */
     fun openSettings() {

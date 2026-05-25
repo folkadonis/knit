@@ -1,8 +1,10 @@
 package com.privateai.gallery.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -289,9 +291,14 @@ private fun HomeTab(
  * chat. Empty state nudges towards Home if nothing's been chatted yet.
  */
 @Composable
-private fun ChatsTab(viewModel: MainViewModel) {
+private fun ChatsTab(viewModel: MainViewModel, userDocViewModel: UserDocumentViewModel = hiltViewModel()) {
     val chats by viewModel.chats.collectAsState()
+    val library by userDocViewModel.library.collectAsState()
     LaunchedEffect(Unit) { viewModel.refreshChats() }
+
+    // Long-press → pending delete confirmation.
+    var pendingDelete by remember { mutableStateOf<ConversationSummary?>(null) }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -311,25 +318,76 @@ private fun ChatsTab(viewModel: MainViewModel) {
             chats.forEach { summary ->
                 val agent = viewModel.agentById(summary.agentId)
                 if (agent != null) {
+                    val subtitle = subtitleFor(agent, summary, library)
                     ChatRow(
                         agent = agent,
                         summary = summary,
+                        subtitle = subtitle,
                         onClick = { viewModel.openChat(summary) },
+                        onLongPress = { pendingDelete = summary },
                     )
                 }
             }
         }
+
+        pendingDelete?.let { summary ->
+            val agent = viewModel.agentById(summary.agentId)
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text("Delete this chat?", style = KnitTheme.typography.h3) },
+                text = {
+                    Text(
+                        "The ${summary.turnCount}-turn conversation with ${agent?.name ?: summary.agentId} will be removed from this device. This can't be undone.",
+                        style = KnitTheme.typography.body,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.deleteConversation(summary)
+                        pendingDelete = null
+                    }) { Text("Delete", color = KnitTheme.colors.danger) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDelete = null }) {
+                        Text("Cancel", color = KnitTheme.colors.smoke)
+                    }
+                },
+                containerColor = KnitTheme.colors.surfaceWhite,
+            )
+        }
     }
 }
 
+/** Builds the chat-row subtitle. For the BYO doc agent the row's contextKey
+ *  is the active document id at the time — look it up in the library so the
+ *  user can tell which doc that chat is about. */
+private fun subtitleFor(
+    agent: AgentSpec,
+    summary: ConversationSummary,
+    library: com.privateai.gallery.rag.UserDocumentStore.Library,
+): String? {
+    if (agent.agentId == "my-doc") {
+        val doc = library.documents.firstOrNull { it.id == summary.contextKey }
+        if (doc != null) return "📄 ${doc.fileName}"
+        // Orphan thread — the doc was removed. Mark it so users notice.
+        if (summary.contextKey.isNotEmpty()) return "📄 (document removed)"
+    }
+    return null
+}
+
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun ChatRow(
     agent: AgentSpec,
     summary: ConversationSummary,
+    subtitle: String?,
     onClick: () -> Unit,
+    onLongPress: () -> Unit,
 ) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(onClick = onClick, onLongClick = onLongPress),
         shape = RoundedCornerShape(KnitTheme.radius.lg),
         colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.surfaceWhite),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -354,11 +412,27 @@ private fun ChatRow(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    agent.name,
-                    style = KnitTheme.typography.h3,
-                    color = KnitTheme.colors.ink,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        agent.name,
+                        style = KnitTheme.typography.h3,
+                        color = KnitTheme.colors.ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Text(
+                        relativeTime(summary.updatedAt),
+                        style = KnitTheme.typography.caption,
+                        color = KnitTheme.colors.smoke,
+                    )
+                }
+                if (subtitle != null) {
+                    Text(
+                        subtitle,
+                        style = KnitTheme.typography.caption,
+                        color = KnitTheme.colors.plum700,
+                        maxLines = 1,
+                    )
+                }
                 Text(
                     summary.lastMessage?.take(80)?.replace("\n", " ") ?: "no messages yet",
                     style = KnitTheme.typography.caption,
@@ -366,11 +440,6 @@ private fun ChatRow(
                     maxLines = 1,
                 )
             }
-            Text(
-                "${summary.turnCount}",
-                style = KnitTheme.typography.caption,
-                color = KnitTheme.colors.smoke,
-            )
         }
     }
 }

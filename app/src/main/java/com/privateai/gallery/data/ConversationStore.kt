@@ -29,6 +29,9 @@ interface ConversationStore {
     /** Returns every conversation summary, most-recently-updated first. */
     suspend fun allConversations(): List<ConversationSummary>
 
+    /** Deletes a single (agent, context) conversation if it exists. */
+    suspend fun deleteConversation(agentId: String, contextKey: String = "")
+
     /** Wipes every stored conversation. Called when the user switches models. */
     suspend fun clearAll()
 }

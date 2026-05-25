@@ -19,6 +19,9 @@ interface ConversationDao {
     @Query("SELECT * FROM conversations ORDER BY updated_at DESC")
     suspend fun all(): List<ConversationEntity>
 
+    @Query("DELETE FROM conversations WHERE agent_id = :agentId AND context_key = :contextKey")
+    suspend fun deleteByAgent(agentId: String, contextKey: String)
+
     @Query("DELETE FROM conversations")
     suspend fun deleteAll()
 }
