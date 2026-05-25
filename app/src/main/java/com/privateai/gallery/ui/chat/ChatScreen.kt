@@ -163,28 +163,40 @@ private fun MessageBubble(msg: ChatMessage) {
     val container = if (isUser) KnitTheme.colors.plum50 else KnitTheme.colors.surfaceWhite
     val textColor = if (isUser) KnitTheme.colors.plum900 else KnitTheme.colors.ink
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
-    ) {
-        // Cap bubble width at 80% so monologue bubbles wrap nicely.
-        Surface(
-            shape = bubbleShape,
-            color = container,
-            border = if (!isUser) {
-                androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.linen)
-            } else null,
-            modifier = Modifier
-                .padding(start = if (isUser) 48.dp else 0.dp, end = if (isUser) 0.dp else 48.dp),
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
         ) {
+            // Cap bubble width at 80% so monologue bubbles wrap nicely.
+            Surface(
+                shape = bubbleShape,
+                color = container,
+                border = if (!isUser) {
+                    androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.linen)
+                } else null,
+                modifier = Modifier
+                    .padding(start = if (isUser) 48.dp else 0.dp, end = if (isUser) 0.dp else 48.dp),
+            ) {
+                Text(
+                    text = msg.content.ifEmpty { "…" },
+                    style = KnitTheme.typography.body.copy(color = textColor),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                )
+            }
+        }
+        // Latency + token count under assistant replies once generation finishes.
+        if (!isUser && msg.latencyMs != null && msg.tokens != null && msg.tokens > 0) {
+            val seconds = msg.latencyMs / 1000.0
+            val tps = if (seconds > 0.05) msg.tokens / seconds else 0.0
             Text(
-                text = msg.content.ifEmpty { "…" },
-                style = KnitTheme.typography.body.copy(color = textColor),
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                text = "%.1fs · %d tokens · %.1f tok/s".format(seconds, msg.tokens, tps),
+                style = KnitTheme.typography.caption,
+                color = KnitTheme.colors.smoke,
+                modifier = Modifier.padding(start = 4.dp, top = 2.dp),
             )
         }
     }
-    if (alignment == Alignment.Start) Spacer(Modifier.height(0.dp))
 }
 
 @Composable

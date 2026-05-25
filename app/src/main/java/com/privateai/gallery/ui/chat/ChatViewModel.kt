@@ -17,7 +17,14 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-data class ChatMessage(val role: String, val content: String)
+data class ChatMessage(
+    val role: String,
+    val content: String,
+    /** Wall-clock milliseconds the model spent generating this reply. Null for user turns or while still streaming. */
+    val latencyMs: Long? = null,
+    /** Tokens (model-side stream chunks) emitted to produce this reply. Null for user turns or while still streaming. */
+    val tokens: Int? = null,
+)
 
 /** A scoping triple identifying one chat session. */
 internal data class SessionKey(val agentId: String, val contextKey: String, val sessionId: String)
@@ -151,16 +158,32 @@ class ChatViewModel @Inject constructor(
                 }
             }
 
+            // Track total tokens + wall-clock time across all generation passes
+            // (one pass for plain chat, one-per-iteration for tool loops).
+            val tokenCounter = intArrayOf(0)
+            val onToken: () -> Unit = { tokenCounter[0] = tokenCounter[0] + 1 }
+            val startedAt = System.nanoTime()
+
             val finalText = try {
                 if (usesTools) {
-                    runToolLoop(template, systemForThisTurn, priorTurns, text, updateLive)
+                    runToolLoop(template, systemForThisTurn, priorTurns, text, updateLive, onToken)
                 } else {
                     val turns = priorTurns + ("user" to text)
-                    generateOnce(template.build(systemForThisTurn, turns), template.stopMarkers, updateLive)
+                    generateOnce(
+                        template.build(systemForThisTurn, turns),
+                        template.stopMarkers,
+                        updateLive,
+                        onToken,
+                    )
                 }
             } finally {
+                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                history[assistantIndex] = history[assistantIndex].copy(
+                    latencyMs = elapsedMs,
+                    tokens = tokenCounter[0],
+                )
                 if (current == key) {
-                    _uiState.update { it.copy(generating = false) }
+                    _uiState.update { it.copy(messages = history.toList(), generating = false) }
                 }
             }
 
@@ -191,11 +214,13 @@ class ChatViewModel @Inject constructor(
         prompt: String,
         stopMarkers: List<String>,
         updateLive: (String) -> Unit,
+        onToken: () -> Unit = {},
     ): String {
         val sb = StringBuilder()
         var suppressLive = false
         var decided = false
         backend.generate(prompt, stopMarkers = stopMarkers).collect { token ->
+            onToken()
             sb.append(token)
             if (!decided) {
                 val trimmed = sb.trimStart()
@@ -216,13 +241,14 @@ class ChatViewModel @Inject constructor(
         priorTurns: List<Pair<String, String>>,
         userText: String,
         updateLive: (String) -> Unit,
+        onToken: () -> Unit = {},
     ): String {
         val turns = (priorTurns + ("user" to userText)).toMutableList()
         var iterations = 0
         var lastOutput = ""
         while (iterations <= MAX_TOOL_ITERATIONS) {
             val prompt = template.build(systemPrompt, turns)
-            val output = generateOnce(prompt, template.stopMarkers, updateLive).trim()
+            val output = generateOnce(prompt, template.stopMarkers, updateLive, onToken).trim()
             lastOutput = output
 
             val call = ToolCallParser.parse(output)
