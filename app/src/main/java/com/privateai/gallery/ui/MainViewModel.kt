@@ -157,6 +157,10 @@ class MainViewModel @Inject constructor(
      */
     fun switchModel() {
         downloadJob?.cancel()
+        // Forget the agent selection too — when the user comes back from
+        // picking a different model, they should see the agent picker
+        // (different model can behave very differently per agent).
+        prefs.edit().remove(KEY_SELECTED_AGENT).apply()
         viewModelScope.launch {
             try {
                 withContext(Dispatchers.IO) { backend.unload() }
@@ -167,13 +171,18 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** Activates an agent and shows the chat screen. */
+    /** Activates an agent and shows the chat screen. Persists the selection
+     *  so a later launch can auto-resume straight to this chat. */
     fun selectAgent(agent: AgentSpec) {
+        prefs.edit().putString(KEY_SELECTED_AGENT, agent.agentId).apply()
         _state.value = AppState.Chatting(agent)
     }
 
-    /** Returns to the agent picker without unloading the model. */
+    /** Returns to the agent picker without unloading the model. Forgets the
+     *  persisted selection so the next launch shows the picker again rather
+     *  than auto-resuming. */
     fun backToAgents() {
+        prefs.edit().remove(KEY_SELECTED_AGENT).apply()
         _state.value = AppState.ChoosingAgent(availableAgents)
     }
 
@@ -386,7 +395,16 @@ class MainViewModel @Inject constructor(
                 backend.load(fileFor(spec).absolutePath, spec.contextLength)
             }
             loadedModel.family = spec.family
-            _state.value = AppState.ChoosingAgent(availableAgents)
+            // Auto-resume the last-used agent if one is persisted and still
+            // present; first-time users (or anyone who explicitly backed out
+            // via the chat's Agents button) get the picker.
+            val savedAgentId = prefs.getString(KEY_SELECTED_AGENT, null)
+            val savedAgent = savedAgentId?.let { id -> availableAgents.firstOrNull { it.agentId == id } }
+            _state.value = if (savedAgent != null) {
+                AppState.Chatting(savedAgent)
+            } else {
+                AppState.ChoosingAgent(availableAgents)
+            }
             // The model is now loaded in-process. Start the foreground service exactly
             // once to keep this process (and the model) alive across backgrounding.
             // This runs while the user is actively on screen, so the Android 12+
@@ -421,5 +439,6 @@ class MainViewModel @Inject constructor(
 
     private companion object {
         const val KEY_WIFI_ONLY = "wifi_only_downloads"
+        const val KEY_SELECTED_AGENT = "selected_agent_id"
     }
 }

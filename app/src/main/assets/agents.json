@@ -1,6 +1,18 @@
 {
   "agents": [
     {
+      "agent_id": "direct",
+      "name": "Quick Chat",
+      "description": "Plain chat with no persona — just talk to the model.",
+      "icon": "💬",
+      "system_prompt": "You are a helpful assistant. Be concise and clear.",
+      "examples": [
+        "What can you do?",
+        "Tell me a short, funny joke.",
+        "What's something interesting about the moon?"
+      ]
+    },
+    {
       "agent_id": "general",
       "name": "General Assistant",
       "description": "A friendly assistant for everyday questions.",
