@@ -15,19 +15,11 @@ import javax.inject.Singleton
  * native lib `llama-android`). That wrapper runs all native calls on a single
  * dedicated thread and manages the model/context/batch/sampler handles.
  *
- * API mapping (wrapper -> our interface):
- *  - LLamaAndroid.instance()        -> singleton accessor
- *  - suspend load(pathToModel)      -> load(modelPath, contextLength)
- *      NOTE: the wrapper does not accept a context length; [contextLength] is
- *      currently ignored. The wrapper uses a fixed context/batch internally.
- *  - send(message): Flow<String>    -> generate(prompt, maxTokens)
- *      NOTE: the wrapper does not apply a chat template and does not stop at
- *      special tokens, so it streams ChatML markers like "<|im_end|>" as plain
- *      text and keeps generating past the model's intended turn end. We stop at
- *      the first such marker and strip it (see [STOP_MARKERS]); returning false
- *      from transformWhile also cancels the native loop early. take(maxTokens)
- *      is a hard upper bound.
- *  - suspend unload()               -> unload()
+ * The wrapper does not apply a chat template and does not stop at special
+ * tokens, so it streams family markers like "<|im_end|>" or "<|eot_id|>" as
+ * plain text. The caller passes the family's [stopMarkers] to [generate], and
+ * we halt + strip on the first one. Returning false from transformWhile also
+ * cancels the native loop early; [maxTokens] is a hard upper bound.
  */
 @Singleton
 class LlamaCppBackend @Inject constructor() : InferenceBackend {
@@ -43,7 +35,7 @@ class LlamaCppBackend @Inject constructor() : InferenceBackend {
 
     override fun isLoaded(): Boolean = loaded
 
-    override fun generate(prompt: String, maxTokens: Int): Flow<String> {
+    override fun generate(prompt: String, maxTokens: Int, stopMarkers: List<String>): Flow<String> {
         val acc = StringBuilder()
         var emitted = 0
         var hitStop = false
@@ -52,7 +44,7 @@ class LlamaCppBackend @Inject constructor() : InferenceBackend {
             .transformWhile { token ->
                 acc.append(token)
                 val text = acc.toString()
-                val cut = STOP_MARKERS.mapNotNull { m -> text.indexOf(m).takeIf { it >= 0 } }.minOrNull()
+                val cut = stopMarkers.mapNotNull { m -> text.indexOf(m).takeIf { it >= 0 } }.minOrNull()
                 if (cut != null) {
                     if (cut > emitted) emit(text.substring(emitted, cut))
                     emitted = cut
@@ -61,7 +53,7 @@ class LlamaCppBackend @Inject constructor() : InferenceBackend {
                 } else {
                     // Hold back a trailing fragment that could be the start of a
                     // stop marker, so partial markers never flash in the UI.
-                    val safe = text.length - longestPartialStopSuffix(text)
+                    val safe = text.length - longestPartialStopSuffix(text, stopMarkers)
                     if (safe > emitted) {
                         emit(text.substring(emitted, safe))
                         emitted = safe
@@ -84,9 +76,9 @@ class LlamaCppBackend @Inject constructor() : InferenceBackend {
     }
 
     /** Longest suffix of [text] that is a prefix of any stop marker (0 if none). */
-    private fun longestPartialStopSuffix(text: String): Int {
+    private fun longestPartialStopSuffix(text: String, markers: List<String>): Int {
         var max = 0
-        for (marker in STOP_MARKERS) {
+        for (marker in markers) {
             val limit = minOf(marker.length - 1, text.length)
             for (k in limit downTo 1) {
                 if (text.regionMatches(text.length - k, marker, 0, k)) {
@@ -96,9 +88,5 @@ class LlamaCppBackend @Inject constructor() : InferenceBackend {
             }
         }
         return max
-    }
-
-    private companion object {
-        val STOP_MARKERS = listOf("<|im_end|>", "<|im_start|>", "<|endoftext|>")
     }
 }

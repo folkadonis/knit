@@ -3,7 +3,9 @@ package com.privateai.gallery.ui.chat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.privateai.gallery.data.ConversationStore
+import com.privateai.gallery.inference.ChatTemplates
 import com.privateai.gallery.inference.InferenceBackend
+import com.privateai.gallery.inference.LoadedModelState
 import com.privateai.gallery.rag.KnowledgeAugmenter
 import com.privateai.gallery.tools.ToolCallParser
 import com.privateai.gallery.tools.ToolRegistry
@@ -35,6 +37,7 @@ class ChatViewModel @Inject constructor(
     private val backend: InferenceBackend,
     private val store: ConversationStore,
     private val knowledge: KnowledgeAugmenter,
+    private val loadedModel: LoadedModelState,
 ) : ViewModel() {
 
     private val histories = mutableMapOf<String, MutableList<ChatMessage>>()
@@ -92,6 +95,9 @@ class ChatViewModel @Inject constructor(
             store.append(agentId, "user", text)
 
             val systemForThisTurn = knowledge.augment(agentId, baseSystemPrompt, text)
+            // Pick the chat template for whatever model is currently loaded.
+            // Resolved per-turn so a mid-session model switch is picked up.
+            val template = ChatTemplates.forFamily(loadedModel.family)
             history += ChatMessage("assistant", "")
             val assistantIndex = history.size - 1
 
@@ -104,10 +110,10 @@ class ChatViewModel @Inject constructor(
 
             val finalText = try {
                 if (usesTools) {
-                    runToolLoop(systemForThisTurn, priorTurns, text, updateLive)
+                    runToolLoop(template, systemForThisTurn, priorTurns, text, updateLive)
                 } else {
                     val turns = priorTurns + ("user" to text)
-                    generateOnce(buildChatMlPrompt(systemForThisTurn, turns), updateLive)
+                    generateOnce(template.build(systemForThisTurn, turns), template.stopMarkers, updateLive)
                 }
             } finally {
                 if (currentAgentId == agentId) {
@@ -127,11 +133,15 @@ class ChatViewModel @Inject constructor(
      * the user never sees raw JSON flash on screen. Returns the full final text
      * either way so the caller can inspect it for a tool call.
      */
-    private suspend fun generateOnce(prompt: String, updateLive: (String) -> Unit): String {
+    private suspend fun generateOnce(
+        prompt: String,
+        stopMarkers: List<String>,
+        updateLive: (String) -> Unit,
+    ): String {
         val sb = StringBuilder()
         var suppressLive = false
         var decided = false
-        backend.generate(prompt).collect { token ->
+        backend.generate(prompt, stopMarkers = stopMarkers).collect { token ->
             sb.append(token)
             if (!decided) {
                 val trimmed = sb.trimStart()
@@ -153,6 +163,7 @@ class ChatViewModel @Inject constructor(
      * appears or the iteration cap is reached.
      */
     private suspend fun runToolLoop(
+        template: com.privateai.gallery.inference.ChatTemplate,
         systemPrompt: String,
         priorTurns: List<Pair<String, String>>,
         userText: String,
@@ -162,8 +173,8 @@ class ChatViewModel @Inject constructor(
         var iterations = 0
         var lastOutput = ""
         while (iterations <= MAX_TOOL_ITERATIONS) {
-            val prompt = buildChatMlPrompt(systemPrompt, turns)
-            val output = generateOnce(prompt, updateLive).trim()
+            val prompt = template.build(systemPrompt, turns)
+            val output = generateOnce(prompt, template.stopMarkers, updateLive).trim()
             lastOutput = output
 
             val call = ToolCallParser.parse(output)
@@ -185,24 +196,6 @@ class ChatViewModel @Inject constructor(
         val fallback = "(stopped after $MAX_TOOL_ITERATIONS tool calls)\n\n$lastOutput"
         updateLive(fallback)
         return fallback
-    }
-
-    /**
-     * Builds a Qwen ChatML prompt from a flat list of (role, content) turns.
-     * The vendored llama.cpp wrapper tokenizes the raw string with no chat
-     * template, so the ChatML markers must be supplied here.
-     */
-    private fun buildChatMlPrompt(
-        systemPrompt: String,
-        turns: List<Pair<String, String>>,
-    ): String {
-        val sb = StringBuilder()
-        sb.append("<|im_start|>system\n").append(systemPrompt).append("<|im_end|>\n")
-        turns.forEach { (role, content) ->
-            sb.append("<|im_start|>").append(role).append("\n").append(content).append("<|im_end|>\n")
-        }
-        sb.append("<|im_start|>assistant\n")
-        return sb.toString()
     }
 
     private companion object {

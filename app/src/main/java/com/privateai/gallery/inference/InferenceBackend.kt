@@ -9,9 +9,17 @@ interface InferenceBackend {
     /** True if a model is currently loaded. */
     fun isLoaded(): Boolean
 
-    /** Streams generated tokens for the given fully-assembled prompt.
-     *  Cancelling the collecting coroutine stops generation. */
-    fun generate(prompt: String, maxTokens: Int = 512): Flow<String>
+    /**
+     * Streams generated tokens for the given fully-assembled prompt.
+     * The flow ends when the model emits any of [stopMarkers] (the marker is
+     * stripped from the last emission) or when [maxTokens] is reached, or when
+     * the collecting coroutine is cancelled.
+     */
+    fun generate(
+        prompt: String,
+        maxTokens: Int = 512,
+        stopMarkers: List<String> = emptyList(),
+    ): Flow<String>
 
     /** Releases native memory. Safe to call when not loaded. */
     suspend fun unload()

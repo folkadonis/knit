@@ -7,6 +7,7 @@ import com.privateai.gallery.agent.AgentCatalog
 import com.privateai.gallery.agent.AgentSpec
 import com.privateai.gallery.inference.InferenceBackend
 import com.privateai.gallery.inference.InferenceService
+import com.privateai.gallery.inference.LoadedModelState
 import com.privateai.gallery.model.ModelCatalog
 import com.privateai.gallery.model.ModelSpec
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,6 +43,7 @@ sealed interface AppState {
 class MainViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val backend: InferenceBackend,
+    private val loadedModel: LoadedModelState,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<AppState>(AppState.CheckingModel)
@@ -244,6 +246,7 @@ class MainViewModel @Inject constructor(
                 if (backend.isLoaded()) backend.unload()
                 backend.load(fileFor(spec).absolutePath, spec.contextLength)
             }
+            loadedModel.family = spec.family
             _state.value = AppState.ChoosingAgent(availableAgents)
             // The model is now loaded in-process. Start the foreground service exactly
             // once to keep this process (and the model) alive across backgrounding.

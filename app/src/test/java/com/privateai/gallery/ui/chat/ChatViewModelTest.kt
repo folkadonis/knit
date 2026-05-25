@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.privateai.gallery.data.ConversationStore
 import com.privateai.gallery.data.StoredTurn
 import com.privateai.gallery.inference.InferenceBackend
+import com.privateai.gallery.inference.LoadedModelState
 import com.privateai.gallery.rag.KnowledgeAugmenter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -20,10 +21,11 @@ class ChatViewModelTest {
     private val fakeBackend = object : InferenceBackend {
         override suspend fun load(modelPath: String, contextLength: Int) {}
         override fun isLoaded() = true
-        override fun generate(prompt: String, maxTokens: Int): Flow<String> =
+        override fun generate(prompt: String, maxTokens: Int, stopMarkers: List<String>): Flow<String> =
             flowOf("Hel", "lo", "!")
         override suspend fun unload() {}
     }
+    private val modelState = LoadedModelState()
 
     /** Pass-through augmenter for tests that don't exercise RAG. */
     private val noopKnowledge = object : KnowledgeAugmenter {
@@ -45,7 +47,7 @@ class ChatViewModelTest {
     @BeforeTest fun setup() { Dispatchers.setMain(kotlinx.coroutines.test.StandardTestDispatcher()) }
 
     @Test fun `accumulates streamed tokens into the assistant message`() = runTest {
-        val vm = ChatViewModel(fakeBackend, FakeStore(), noopKnowledge)
+        val vm = ChatViewModel(fakeBackend, FakeStore(), noopKnowledge, modelState)
         vm.setAgent(agentId = "test", systemPrompt = "You are a test.")
         vm.send("hi")
         advanceUntilIdle()
@@ -55,7 +57,7 @@ class ChatViewModelTest {
     }
 
     @Test fun `histories are isolated per agent`() = runTest {
-        val vm = ChatViewModel(fakeBackend, FakeStore(), noopKnowledge)
+        val vm = ChatViewModel(fakeBackend, FakeStore(), noopKnowledge, modelState)
         vm.setAgent("a", "prompt-a")
         vm.send("hello a")
         advanceUntilIdle()
@@ -72,13 +74,13 @@ class ChatViewModelTest {
 
     @Test fun `persists user and assistant turns and restores them on a fresh viewmodel`() = runTest {
         val store = FakeStore()
-        val vm1 = ChatViewModel(fakeBackend, store, noopKnowledge)
+        val vm1 = ChatViewModel(fakeBackend, store, noopKnowledge, modelState)
         vm1.setAgent("a", "prompt-a")
         vm1.send("hi")
         advanceUntilIdle()
 
         // Simulate process restart: brand new ChatViewModel against the same store.
-        val vm2 = ChatViewModel(fakeBackend, store, noopKnowledge)
+        val vm2 = ChatViewModel(fakeBackend, store, noopKnowledge, modelState)
         vm2.setAgent("a", "prompt-a")
         advanceUntilIdle()
 
@@ -92,7 +94,7 @@ class ChatViewModelTest {
 
     @Test fun `clearAll wipes the store`() = runTest {
         val store = FakeStore()
-        val vm = ChatViewModel(fakeBackend, store, noopKnowledge)
+        val vm = ChatViewModel(fakeBackend, store, noopKnowledge, modelState)
         vm.setAgent("a", "prompt-a")
         vm.send("hi")
         advanceUntilIdle()
