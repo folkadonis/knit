@@ -9,6 +9,15 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * Read-only view of [CloudToolsConfig] for consumers that only need to ask
+ * "is cloud tools on right now". Extracted so unit tests (the chat layer) can
+ * stub it without standing up SharedPreferences.
+ */
+interface CloudToolsAccess {
+    val enabled: StateFlow<Boolean>
+}
+
+/**
  * Opt-in "Cloud tools" mode.
  *
  * Off by default. When on, agents that emit a `web_search` tool call route
@@ -23,11 +32,11 @@ import javax.inject.Singleton
 @Singleton
 class CloudToolsConfig @Inject constructor(
     @ApplicationContext context: Context,
-) {
+) : CloudToolsAccess {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     private val _enabled = MutableStateFlow(prefs.getBoolean(KEY_ENABLED, false))
-    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+    override val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     private val _searxngUrl = MutableStateFlow(loadUrl())
     val searxngUrl: StateFlow<String> = _searxngUrl.asStateFlow()

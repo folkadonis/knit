@@ -1,6 +1,7 @@
 package com.privateai.gallery.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -746,7 +747,7 @@ private fun ChattingScreen(
             if (cloudOn) {
                 Box(
                     modifier = Modifier
-                        .padding(end = 8.dp)
+                        .padding(end = 6.dp)
                         .clip(RoundedCornerShape(KnitTheme.radius.sm))
                         .background(KnitTheme.colors.peach50)
                         .padding(horizontal = 8.dp, vertical = 3.dp),
@@ -757,6 +758,34 @@ private fun ChattingScreen(
                         color = KnitTheme.colors.peach900,
                     )
                 }
+            }
+            // Per-chat web search toggle — works on any agent. Disabled (and
+            // told why) when Cloud tools is off globally.
+            val webOn by chatViewModel.webSearchOn.collectAsState()
+            val webPillOn = cloudOn && webOn
+            Box(
+                modifier = Modifier
+                    .padding(end = 6.dp)
+                    .clip(RoundedCornerShape(KnitTheme.radius.sm))
+                    .background(
+                        if (webPillOn) KnitTheme.colors.peach700 else KnitTheme.colors.surfaceWhite
+                    )
+                    .border(
+                        BorderStroke(0.5.dp, if (cloudOn) KnitTheme.colors.peach700 else KnitTheme.colors.mist),
+                        RoundedCornerShape(KnitTheme.radius.sm),
+                    )
+                    .clickable(enabled = cloudOn) { chatViewModel.setWebSearch(!webOn) }
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    if (webPillOn) "🌐 Web on" else if (cloudOn) "🌐 Web" else "🌐 Web (off)",
+                    style = KnitTheme.typography.caption,
+                    color = when {
+                        webPillOn -> KnitTheme.colors.cream
+                        cloudOn -> KnitTheme.colors.peach900
+                        else -> KnitTheme.colors.smoke
+                    },
+                )
             }
             TextButton(onClick = onNewChat) {
                 Text("New", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)

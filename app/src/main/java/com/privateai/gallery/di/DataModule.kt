@@ -65,4 +65,8 @@ abstract class StoreModule {
     @Binds
     @Singleton
     abstract fun bindToolRegistry(impl: RealToolRegistry): ToolRegistry
+
+    @Binds
+    @Singleton
+    abstract fun bindCloudAccess(impl: com.privateai.gallery.tools.CloudToolsConfig): com.privateai.gallery.tools.CloudToolsAccess
 }

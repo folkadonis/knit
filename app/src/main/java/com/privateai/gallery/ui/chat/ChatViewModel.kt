@@ -7,8 +7,10 @@ import com.privateai.gallery.inference.ChatTemplates
 import com.privateai.gallery.inference.InferenceBackend
 import com.privateai.gallery.inference.LoadedModelState
 import com.privateai.gallery.rag.KnowledgeAugmenter
+import com.privateai.gallery.tools.CloudToolsAccess
 import com.privateai.gallery.tools.ToolCallParser
 import com.privateai.gallery.tools.ToolRegistry
+import com.privateai.gallery.tools.WEB_SEARCH_PROMPT_ADDENDUM
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -51,16 +53,23 @@ class ChatViewModel @Inject constructor(
     private val knowledge: KnowledgeAugmenter,
     private val loadedModel: LoadedModelState,
     private val tools: ToolRegistry,
+    private val cloud: CloudToolsAccess,
 ) : ViewModel() {
 
     private val histories = mutableMapOf<SessionKey, MutableList<ChatMessage>>()
     private val titles = mutableMapOf<SessionKey, String?>()
+    /** Per-session "use web search" toggle. Lives only in memory — flips off when the process dies. */
+    private val webSearchPerSession = mutableMapOf<SessionKey, Boolean>()
     private var current: SessionKey? = null
     private var currentSystemPrompt: String = "You are a helpful assistant."
     private var currentUsesTools: Boolean = false
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
+
+    private val _webSearchOn = MutableStateFlow(false)
+    /** True when the active session has the in-chat web search toggle on. */
+    val webSearchOn: StateFlow<Boolean> = _webSearchOn.asStateFlow()
 
     /**
      * Activates an (agent, context, session) conversation. Suspends so the
@@ -82,6 +91,7 @@ class ChatViewModel @Inject constructor(
 
         // Clear UI synchronously before any I/O so old messages never flash.
         _uiState.value = ChatUiState(messages = emptyList(), title = titles[key])
+        _webSearchOn.value = webSearchPerSession[key] == true
 
         if (histories[key] == null) {
             val loaded = store.load(agentId, context, sessionId).map {
@@ -94,6 +104,13 @@ class ChatViewModel @Inject constructor(
         if (current == key) {
             _uiState.value = ChatUiState(messages = histories[key]!!.toList(), title = titles[key])
         }
+    }
+
+    /** Toggles web search for the active session. No-op if no session is active. */
+    fun setWebSearch(on: Boolean) {
+        val key = current ?: return
+        webSearchPerSession[key] = on
+        _webSearchOn.value = on
     }
 
     /** Renames the active session. Persists immediately. */
@@ -119,8 +136,13 @@ class ChatViewModel @Inject constructor(
 
     fun send(text: String) {
         val key = current ?: return
-        val baseSystemPrompt = currentSystemPrompt
-        val usesTools = currentUsesTools
+        // Per-session web toggle gates on the global Cloud tools switch. If the
+        // user flipped Cloud tools off in Settings, in-chat toggles are inert
+        // (the tool itself will also return the disabled error).
+        val webOn = webSearchPerSession[key] == true && cloud.enabled.value
+        val baseSystemPrompt =
+            if (webOn) currentSystemPrompt + WEB_SEARCH_PROMPT_ADDENDUM else currentSystemPrompt
+        val usesTools = currentUsesTools || webOn
         val history = histories.getOrPut(key) { mutableListOf() }
 
         // Auto-title from the first user message if this session is still untitled.
