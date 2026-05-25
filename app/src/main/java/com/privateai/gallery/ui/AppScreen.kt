@@ -335,6 +335,13 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
                             "${spec.parametersB}B • $sizeMb MB • ${spec.license}"
                         }
                         Text(subtitle, style = MaterialTheme.typography.bodySmall)
+                        if (!isSideloaded && spec.license.contains("NC", ignoreCase = true)) {
+                            Text(
+                                "⚠ Non-commercial — research / personal use only",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.error,
+                            )
+                        }
                     }
                     Text(
                         when {
