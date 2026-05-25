@@ -6,15 +6,16 @@ data class StoredTurn(val role: String, val content: String)
 /**
  * Storage contract the chat layer depends on. Lets unit tests substitute an
  * in-memory implementation and lets a later SQLCipher swap happen behind the
- * scenes. One conversation per agent for now; that limitation lives here, not
- * in the schema.
+ * scenes. Conversations are keyed by (agentId, contextKey) so the BYO doc
+ * agent can keep separate threads per document — most agents pass an empty
+ * contextKey and get a single thread.
  */
 interface ConversationStore {
-    /** Returns the agent's stored turns in order (empty if no conversation yet). */
-    suspend fun load(agentId: String): List<StoredTurn>
+    /** Returns the (agent, context) conversation's stored turns in order. */
+    suspend fun load(agentId: String, contextKey: String = ""): List<StoredTurn>
 
-    /** Appends a turn to the agent's conversation, creating it on first use. */
-    suspend fun append(agentId: String, role: String, content: String)
+    /** Appends a turn to the (agent, context) conversation, creating it on first use. */
+    suspend fun append(agentId: String, contextKey: String = "", role: String, content: String)
 
     /** Wipes every stored conversation. Called when the user switches models. */
     suspend fun clearAll()

@@ -35,11 +35,11 @@ class ChatViewModelTest {
 
     /** In-memory ConversationStore for tests. Mirrors RoomConversationStore semantics. */
     private class FakeStore : ConversationStore {
-        val turns = mutableMapOf<String, MutableList<StoredTurn>>()
-        override suspend fun load(agentId: String): List<StoredTurn> =
-            turns[agentId]?.toList() ?: emptyList()
-        override suspend fun append(agentId: String, role: String, content: String) {
-            turns.getOrPut(agentId) { mutableListOf() }.add(StoredTurn(role, content))
+        val turns = mutableMapOf<Pair<String, String>, MutableList<StoredTurn>>()
+        override suspend fun load(agentId: String, contextKey: String): List<StoredTurn> =
+            turns[agentId to contextKey]?.toList() ?: emptyList()
+        override suspend fun append(agentId: String, contextKey: String, role: String, content: String) {
+            turns.getOrPut(agentId to contextKey) { mutableListOf() }.add(StoredTurn(role, content))
         }
         override suspend fun clearAll() { turns.clear() }
     }
@@ -98,10 +98,26 @@ class ChatViewModelTest {
         vm.setAgent("a", "prompt-a")
         vm.send("hi")
         advanceUntilIdle()
-        assertThat(store.turns["a"]).isNotEmpty()
+        assertThat(store.turns["a" to ""]).isNotEmpty()
 
         vm.clearAll()
         advanceUntilIdle()
         assertThat(store.turns).isEmpty()
+    }
+
+    @Test fun `same agent with different contexts keeps separate threads`() = runTest {
+        val vm = ChatViewModel(fakeBackend, FakeStore(), noopKnowledge, modelState)
+        vm.setAgent(agentId = "doc-agent", systemPrompt = "p", context = "doc-A")
+        vm.send("about A")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.messages).hasSize(2)
+
+        vm.setAgent(agentId = "doc-agent", systemPrompt = "p", context = "doc-B")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.messages).isEmpty()
+
+        vm.setAgent(agentId = "doc-agent", systemPrompt = "p", context = "doc-A")
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.messages).hasSize(2)
     }
 }

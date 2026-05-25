@@ -210,8 +210,16 @@ private fun ChattingScreen(
     onBackToAgents: () -> Unit,
 ) {
     val chatViewModel: ChatViewModel = hiltViewModel()
-    LaunchedEffect(agent.agentId) {
-        chatViewModel.setAgent(agent.agentId, agent.systemPrompt, agent.usesTools)
+    // For the BYO doc agent, each imported document is its own conversation
+    // thread. For every other agent the context is empty and they get a single
+    // thread per agent (existing behaviour).
+    val context: String = if (agent.agentId == "my-doc") {
+        val userDocViewModel: UserDocumentViewModel = hiltViewModel()
+        val library by userDocViewModel.library.collectAsState()
+        library.activeId ?: ""
+    } else ""
+    LaunchedEffect(agent.agentId, context) {
+        chatViewModel.setAgent(agent.agentId, agent.systemPrompt, agent.usesTools, context)
     }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(

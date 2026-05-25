@@ -9,18 +9,19 @@ class RoomConversationStore @Inject constructor(
     private val db: AppDatabase,
 ) : ConversationStore {
 
-    override suspend fun load(agentId: String): List<StoredTurn> {
-        val conv = db.conversations().firstForAgent(agentId) ?: return emptyList()
+    override suspend fun load(agentId: String, contextKey: String): List<StoredTurn> {
+        val conv = db.conversations().firstForAgent(agentId, contextKey) ?: return emptyList()
         return db.turns().forConversation(conv.conversationId)
             .map { StoredTurn(role = it.role, content = it.content) }
     }
 
-    override suspend fun append(agentId: String, role: String, content: String) {
+    override suspend fun append(agentId: String, contextKey: String, role: String, content: String) {
         val now = System.currentTimeMillis()
-        val conv = db.conversations().firstForAgent(agentId)
+        val conv = db.conversations().firstForAgent(agentId, contextKey)
             ?: ConversationEntity(
                 conversationId = UUID.randomUUID().toString(),
                 agentId = agentId,
+                contextKey = contextKey,
                 createdAt = now,
                 updatedAt = now,
             ).also { db.conversations().upsert(it) }

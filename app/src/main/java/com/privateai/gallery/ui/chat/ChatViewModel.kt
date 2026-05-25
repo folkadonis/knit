@@ -40,8 +40,10 @@ class ChatViewModel @Inject constructor(
     private val loadedModel: LoadedModelState,
 ) : ViewModel() {
 
-    private val histories = mutableMapOf<String, MutableList<ChatMessage>>()
+    /** Composite cache key: (agentId, contextKey). */
+    private val histories = mutableMapOf<Pair<String, String>, MutableList<ChatMessage>>()
     private var currentAgentId: String? = null
+    private var currentContextKey: String = ""
     private var currentSystemPrompt: String = "You are a helpful assistant."
     private var currentUsesTools: Boolean = false
 
@@ -49,21 +51,32 @@ class ChatViewModel @Inject constructor(
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     /**
-     * Activates an agent. Restores its prior history from the in-memory cache
-     * (fast path on session-internal switches) or from the store (cold path on
-     * first activation after process start). Suspending so the caller (a
-     * Compose [LaunchedEffect]) awaits the load before the user can interact,
-     * preventing a race where [send] would clobber the still-loading history.
+     * Activates an (agent, context) conversation. Most agents leave [context]
+     * empty and get a single thread; the BYO document agent passes its active
+     * document id so each doc has its own thread.
+     *
+     * Restores prior history from the in-memory cache (fast path on
+     * session-internal switches) or from the store (cold path). Suspending so
+     * the caller (a Compose [LaunchedEffect]) awaits the load before the user
+     * can interact, preventing a race where [send] would clobber the
+     * still-loading history.
      */
-    suspend fun setAgent(agentId: String, systemPrompt: String, usesTools: Boolean = false) {
+    suspend fun setAgent(
+        agentId: String,
+        systemPrompt: String,
+        usesTools: Boolean = false,
+        context: String = "",
+    ) {
         currentAgentId = agentId
+        currentContextKey = context
         currentSystemPrompt = systemPrompt
         currentUsesTools = usesTools
-        if (histories[agentId] == null) {
-            val loaded = store.load(agentId).map { ChatMessage(it.role, it.content) }
-            histories[agentId] = loaded.toMutableList()
+        val key = agentId to context
+        if (histories[key] == null) {
+            val loaded = store.load(agentId, context).map { ChatMessage(it.role, it.content) }
+            histories[key] = loaded.toMutableList()
         }
-        _uiState.value = ChatUiState(messages = histories[agentId]!!.toList())
+        _uiState.value = ChatUiState(messages = histories[key]!!.toList())
     }
 
     /**
@@ -74,15 +87,18 @@ class ChatViewModel @Inject constructor(
     fun clearAll() {
         histories.clear()
         currentAgentId = null
+        currentContextKey = ""
         _uiState.value = ChatUiState()
         viewModelScope.launch { store.clearAll() }
     }
 
     fun send(text: String) {
         val agentId = currentAgentId ?: return
+        val contextKey = currentContextKey
         val baseSystemPrompt = currentSystemPrompt
         val usesTools = currentUsesTools
-        val history = histories.getOrPut(agentId) { mutableListOf() }
+        val key = agentId to contextKey
+        val history = histories.getOrPut(key) { mutableListOf() }
 
         // Rolling window: only the most recent turns are re-fed to the model so the
         // prompt stays within the context/batch limits.
@@ -92,7 +108,7 @@ class ChatViewModel @Inject constructor(
         _uiState.value = ChatUiState(messages = history.toList(), generating = true)
 
         viewModelScope.launch {
-            store.append(agentId, "user", text)
+            store.append(agentId, contextKey, "user", text)
 
             val systemForThisTurn = knowledge.augment(agentId, baseSystemPrompt, text)
             // Pick the chat template for whatever model is currently loaded.
@@ -103,7 +119,7 @@ class ChatViewModel @Inject constructor(
 
             val updateLive: (String) -> Unit = { partial ->
                 history[assistantIndex] = ChatMessage("assistant", partial)
-                if (currentAgentId == agentId) {
+                if (currentAgentId == agentId && currentContextKey == contextKey) {
                     _uiState.update { it.copy(messages = history.toList()) }
                 }
             }
@@ -116,13 +132,13 @@ class ChatViewModel @Inject constructor(
                     generateOnce(template.build(systemForThisTurn, turns), template.stopMarkers, updateLive)
                 }
             } finally {
-                if (currentAgentId == agentId) {
+                if (currentAgentId == agentId && currentContextKey == contextKey) {
                     _uiState.update { it.copy(generating = false) }
                 }
             }
 
             if (finalText.isNotEmpty()) {
-                store.append(agentId, "assistant", finalText)
+                store.append(agentId, contextKey, "assistant", finalText)
             }
         }
     }

@@ -7,8 +7,8 @@ import androidx.room.Query
 
 @Dao
 interface ConversationDao {
-    @Query("SELECT * FROM conversations WHERE agent_id = :agentId LIMIT 1")
-    suspend fun firstForAgent(agentId: String): ConversationEntity?
+    @Query("SELECT * FROM conversations WHERE agent_id = :agentId AND context_key = :contextKey LIMIT 1")
+    suspend fun firstForAgent(agentId: String, contextKey: String): ConversationEntity?
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(conversation: ConversationEntity)

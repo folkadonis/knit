@@ -6,17 +6,18 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * One conversation per agent (MVP). When the conversation list UI lands a
- * single agent will own many conversations; the schema already keys by id so
- * that future change does not require a migration.
+ * One conversation per (agent, context) pair. [contextKey] is empty for most
+ * agents — they get a single conversation. The BYO Document agent uses the
+ * active document id as the context so each imported doc gets its own thread.
  */
 @Entity(
     tableName = "conversations",
-    indices = [Index("agent_id")],
+    indices = [Index(value = ["agent_id", "context_key"])],
 )
 data class ConversationEntity(
     @PrimaryKey val conversationId: String,
     @androidx.room.ColumnInfo(name = "agent_id") val agentId: String,
+    @androidx.room.ColumnInfo(name = "context_key", defaultValue = "''") val contextKey: String = "",
     @androidx.room.ColumnInfo(name = "created_at") val createdAt: Long,
     @androidx.room.ColumnInfo(name = "updated_at") val updatedAt: Long,
 )
