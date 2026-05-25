@@ -65,8 +65,8 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
 
     when (val s = state) {
-        is AppState.CheckingModel -> Centered { LoadingBlock("Checking model…") }
-        is AppState.LoadingModel -> Centered { LoadingBlock("Loading model…") }
+        is AppState.CheckingModel -> Centered { LoadingBlock("Checking your model") }
+        is AppState.LoadingModel -> Centered { LoadingBlock("Warming up the model") }
 
         is AppState.ChoosingModel -> ChoosingModelScreen(state = s, viewModel = viewModel)
 
@@ -76,7 +76,7 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text("Downloading model…", style = MaterialTheme.typography.titleMedium)
+                Text("Pulling the model down", style = MaterialTheme.typography.titleMedium)
                 LinearProgressIndicator(
                     progress = { s.percent / 100f },
                     modifier = Modifier.fillMaxWidth(),
@@ -103,7 +103,7 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
-                Text("Something went wrong", style = MaterialTheme.typography.titleMedium)
+                Text("That didn't work", style = MaterialTheme.typography.titleMedium)
                 Text(
                     s.message,
                     style = MaterialTheme.typography.bodyMedium,
@@ -408,7 +408,7 @@ private fun ChatsTab(viewModel: MainViewModel, userDocViewModel: UserDocumentVie
         if (chats.isEmpty()) {
             Spacer(Modifier.height(24.dp))
             Text(
-                "Nothing yet. Pick an agent from Home and say hi.",
+                "No chats yet. Pick an agent on Home to start one.",
                 style = KnitTheme.typography.body,
                 color = KnitTheme.colors.smoke,
             )
@@ -432,10 +432,10 @@ private fun ChatsTab(viewModel: MainViewModel, userDocViewModel: UserDocumentVie
             val agent = viewModel.agentById(summary.agentId)
             AlertDialog(
                 onDismissRequest = { pendingDelete = null },
-                title = { Text("Delete this chat?", style = KnitTheme.typography.h3) },
+                title = { Text("Remove this chat?", style = KnitTheme.typography.h3) },
                 text = {
                     Text(
-                        "The ${summary.turnCount}-turn conversation with ${agent?.name ?: summary.agentId} will be removed from this device. This can't be undone.",
+                        "${summary.turnCount} turns with ${agent?.name ?: summary.agentId} will be removed. This can't be undone.",
                         style = KnitTheme.typography.body,
                     )
                 },
@@ -443,7 +443,7 @@ private fun ChatsTab(viewModel: MainViewModel, userDocViewModel: UserDocumentVie
                     TextButton(onClick = {
                         viewModel.deleteConversation(summary)
                         pendingDelete = null
-                    }) { Text("Delete", color = KnitTheme.colors.danger) }
+                    }) { Text("Remove", color = KnitTheme.colors.danger) }
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingDelete = null }) {
@@ -717,14 +717,14 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Text(
-                        "Pick a PDF, image, or text file to chat with. Scanned PDFs and photos are OCR'd on-device. Your file stays on this device.",
+                        "Pick a PDF, image, or text file. Scanned pages and photos are OCR'd on the device — nothing leaves it.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
                     Button(
                         onClick = { picker.launch(acceptedTypes) },
                         enabled = !isImporting,
                     ) {
-                        Text("Pick document")
+                        Text("Pick a file")
                     }
                 }
             }
@@ -775,7 +775,7 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        SectionHeader(overline = "ON THIS DEVICE", title = "Choose a model")
+        SectionHeader(overline = "ON THIS DEVICE", title = "Pick a model")
         state.models.forEach { spec ->
             ModelCard(
                 spec = spec,
@@ -788,14 +788,14 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
         pendingRemoval?.let { spec ->
             AlertDialog(
                 onDismissRequest = { pendingRemoval = null },
-                title = { Text("Remove model?", style = KnitTheme.typography.h3) },
+                title = { Text("Remove this model?", style = KnitTheme.typography.h3) },
                 text = {
                     val sizeMb = spec.fileSizeBytes / 1_000_000
                     Text(
                         if (spec.modelId.startsWith("sideloaded-")) {
-                            "${spec.displayName} ($sizeMb MB) will be removed from this device. You'll need to re-sideload to use it again."
+                            "${spec.displayName} ($sizeMb MB) will be removed from this device. You'll need to sideload it again to use it."
                         } else {
-                            "${spec.displayName} ($sizeMb MB) will be deleted. You can re-download it from the picker."
+                            "${spec.displayName} ($sizeMb MB) will be removed. You can re-download it any time."
                         },
                         style = KnitTheme.typography.body,
                     )
@@ -829,12 +829,12 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "Got a .gguf file? Skip the download and load it from your device.",
+                    "Already have a .gguf file? Load it straight from your device.",
                     style = KnitTheme.typography.body,
                     color = KnitTheme.colors.ink,
                 )
                 Text(
-                    "Filename should contain \"llama\" or \"qwen\" so the right chat template is picked. Otherwise the Qwen template is used as a fallback.",
+                    "Include \"llama\" or \"qwen\" in the filename so Knit picks the right chat template. Otherwise it falls back to Qwen.",
                     style = KnitTheme.typography.caption,
                     color = KnitTheme.colors.smoke,
                 )
@@ -959,11 +959,11 @@ private fun ModelCard(
 private fun ImportProgressRow(progress: com.privateai.gallery.rag.UserDocumentStore.ImportProgress) {
     val label = when (progress) {
         is com.privateai.gallery.rag.UserDocumentStore.ImportProgress.Reading ->
-            "Reading…"
+            "Reading the file"
         is com.privateai.gallery.rag.UserDocumentStore.ImportProgress.OcrImage ->
-            "OCR'ing image…"
+            "Reading text from the image"
         is com.privateai.gallery.rag.UserDocumentStore.ImportProgress.OcrPage ->
-            "OCR'ing page ${progress.page} of ${progress.totalPages}…"
+            "Reading page ${progress.page} of ${progress.totalPages}"
     }
     val indicator: @Composable () -> Unit = if (progress is com.privateai.gallery.rag.UserDocumentStore.ImportProgress.OcrPage) {
         {
@@ -1047,18 +1047,18 @@ private fun SettingsScreen(
         }
 
         SettingsSection("Privacy") {
-            BulletLine("On-disk conversations are encrypted (AES-256, Keystore-bound)")
-            BulletLine("Imported documents are encrypted on disk")
-            BulletLine("Inference runs on-device — no internet during chat")
+            BulletLine("Chats are encrypted on disk (AES-256, Keystore-bound)")
+            BulletLine("Imported documents are encrypted on disk too")
+            BulletLine("Replies are generated on this device — no network during chat")
             Spacer(Modifier.height(8.dp))
             KnitOutlinedButton(
                 onClick = { chatViewModel.clearAll() },
-                label = "Wipe all conversations",
+                label = "Clear all chats",
             )
             KnitOutlinedButton(
                 onClick = { userDocViewModel.clear() },
                 enabled = hasDocs,
-                label = if (hasDocs) "Wipe all imported documents (${library.documents.size})" else "No imported documents",
+                label = if (hasDocs) "Remove all documents (${library.documents.size})" else "No documents imported",
             )
         }
 
@@ -1082,14 +1082,14 @@ private fun SettingsScreen(
                 Switch(checked = wifiOnly, onCheckedChange = { mainViewModel.setWifiOnly(it) })
             }
             Text(
-                "Downloaded model files: ${formatBytes(modelsBytes)}",
+                "On disk: ${formatBytes(modelsBytes)} of model weights",
                 style = KnitTheme.typography.body,
                 color = KnitTheme.colors.ink,
             )
             KnitOutlinedButton(
                 onClick = { mainViewModel.wipeAllModelFiles() },
                 enabled = modelsBytes > 0,
-                label = "Delete all downloaded models",
+                label = "Remove all model files",
             )
         }
 

@@ -114,7 +114,7 @@ private fun EmptyChatHints(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            "TRY ONE TO START",
+            "START WITH ONE OF THESE",
             style = KnitTheme.typography.overline,
             color = KnitTheme.colors.smoke,
             modifier = Modifier.padding(bottom = 4.dp),
@@ -203,7 +203,7 @@ private fun ChatInputBar(
             onValueChange = onInputChange,
             modifier = Modifier.weight(1f),
             placeholder = {
-                Text("Message", style = KnitTheme.typography.body, color = KnitTheme.colors.mist)
+                Text("Say something", style = KnitTheme.typography.body, color = KnitTheme.colors.mist)
             },
             enabled = enabled,
             maxLines = 4,

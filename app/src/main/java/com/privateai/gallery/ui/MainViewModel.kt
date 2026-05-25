@@ -369,7 +369,7 @@ class MainViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.value = AppState.Error(e.message ?: "Sideload failed")
+                _state.value = AppState.Error(e.message ?: "Couldn't load that file.")
             }
         }
     }
@@ -395,7 +395,7 @@ class MainViewModel @Inject constructor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                _state.value = AppState.Error(e.message ?: "Download failed")
+                _state.value = AppState.Error(e.message ?: "Couldn't finish the download.")
             }
         }
     }
@@ -403,7 +403,7 @@ class MainViewModel @Inject constructor(
     private suspend fun downloadResumable() {
         val spec = modelSpec ?: return
         if (_wifiOnly.value && !isOnWifi()) {
-            throw IllegalStateException("Wi-Fi only is on. Connect to Wi-Fi to download this model, or turn off the Wi-Fi-only setting.")
+            throw IllegalStateException("Wi-Fi only is on. Connect to Wi-Fi, or turn it off in Settings.")
         }
         val dest = fileFor(spec)
         dest.parentFile?.mkdirs()
@@ -461,7 +461,7 @@ class MainViewModel @Inject constructor(
         // Length check is sufficient for this validation build (SHA skipped to save device CPU).
         val finalLen = dest.length()
         if (total > 0 && finalLen != total) {
-            throw IllegalStateException("Download incomplete: $finalLen / $total bytes")
+            throw IllegalStateException("Download stopped early ($finalLen of $total bytes). Try again.")
         }
     }
 
@@ -500,7 +500,7 @@ class MainViewModel @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.value = AppState.Error(e.message ?: "Failed to load model")
+            _state.value = AppState.Error(e.message ?: "Couldn't load the model. Try a smaller one.")
         }
     }
 
