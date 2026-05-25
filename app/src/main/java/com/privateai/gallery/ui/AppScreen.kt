@@ -4,21 +4,30 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -109,6 +118,7 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
+                    TextButton(onClick = { viewModel.openSettings() }) { Text("Settings") }
                     TextButton(onClick = {
                         chatViewModel.clearAll()
                         viewModel.switchModel()
@@ -143,6 +153,11 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
             agent = s.agent,
             modelName = viewModel.currentModelName,
             onBackToAgents = { viewModel.backToAgents() },
+        )
+
+        is AppState.Settings -> SettingsScreen(
+            modelName = viewModel.currentModelName,
+            onClose = { viewModel.closeSettings() },
         )
 
         is AppState.Error -> Centered {
@@ -282,4 +297,110 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
             )
         }
     }
+}
+
+@Composable
+private fun SettingsScreen(
+    modelName: String?,
+    onClose: () -> Unit,
+    mainViewModel: MainViewModel = hiltViewModel(),
+    chatViewModel: ChatViewModel = hiltViewModel(),
+    userDocViewModel: UserDocumentViewModel = hiltViewModel(),
+) {
+    val wifiOnly by mainViewModel.wifiOnly.collectAsState()
+    val importedDoc by userDocViewModel.imported.collectAsState()
+    val modelsBytes = remember(modelName) { mainViewModel.downloadedModelsTotalBytes() }
+
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "Settings",
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onClose) { Text("Done") }
+        }
+
+        SettingsSection("Privacy") {
+            BulletLine("On-disk conversations are encrypted (AES-256, Keystore-bound)")
+            BulletLine("Imported document is encrypted on disk")
+            BulletLine("Inference runs on-device — no internet during chat")
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { chatViewModel.clearAll() },
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Wipe all conversations") }
+            OutlinedButton(
+                onClick = { userDocViewModel.clear() },
+                enabled = importedDoc != null,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text(if (importedDoc != null) "Wipe imported document" else "No imported document") }
+        }
+
+        SettingsSection("Downloads") {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Only download on Wi-Fi", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Protects your mobile data when fetching multi-GB models.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(checked = wifiOnly, onCheckedChange = { mainViewModel.setWifiOnly(it) })
+            }
+            Text(
+                "Downloaded model files: ${formatBytes(modelsBytes)}",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            OutlinedButton(
+                onClick = { mainViewModel.wipeAllModelFiles() },
+                enabled = modelsBytes > 0,
+                modifier = Modifier.fillMaxWidth(),
+            ) { Text("Delete all downloaded models") }
+        }
+
+        SettingsSection("About") {
+            Text("PrivateAI Gallery", style = MaterialTheme.typography.bodyLarge)
+            Text(
+                "Current model: ${modelName ?: "none loaded"}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            title,
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        HorizontalDivider()
+        content()
+    }
+}
+
+@Composable
+private fun BulletLine(text: String) {
+    Row(verticalAlignment = Alignment.Top) {
+        Text("•  ", style = MaterialTheme.typography.bodyMedium)
+        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+    }
+}
+
+private fun formatBytes(bytes: Long): String = when {
+    bytes >= 1_000_000_000 -> "%.2f GB".format(bytes / 1_000_000_000.0)
+    bytes >= 1_000_000 -> "%.1f MB".format(bytes / 1_000_000.0)
+    bytes >= 1_000 -> "%.0f KB".format(bytes / 1_000.0)
+    else -> "$bytes B"
 }

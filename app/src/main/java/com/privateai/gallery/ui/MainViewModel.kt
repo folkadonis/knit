@@ -1,6 +1,8 @@
 package com.privateai.gallery.ui
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.privateai.gallery.agent.AgentCatalog
@@ -36,6 +38,8 @@ sealed interface AppState {
     data class ChoosingAgent(val agents: List<AgentSpec>) : AppState
     /** Model loaded and an agent is active; the chat screen is shown. */
     data class Chatting(val agent: AgentSpec) : AppState
+    /** Settings / privacy dashboard. Closing returns to ChoosingAgent. */
+    data object Settings : AppState
     data class Error(val message: String) : AppState
 }
 
@@ -50,6 +54,14 @@ class MainViewModel @Inject constructor(
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     private val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+
+    private val _wifiOnly = MutableStateFlow(prefs.getBoolean(KEY_WIFI_ONLY, true))
+    val wifiOnly: StateFlow<Boolean> = _wifiOnly.asStateFlow()
+
+    fun setWifiOnly(value: Boolean) {
+        _wifiOnly.value = value
+        prefs.edit().putBoolean(KEY_WIFI_ONLY, value).apply()
+    }
 
     // Catalog entries that point at a real (non-placeholder) download URL.
     private val availableModels: List<ModelSpec> =
@@ -155,6 +167,51 @@ class MainViewModel @Inject constructor(
         _state.value = AppState.ChoosingAgent(availableAgents)
     }
 
+    /** Opens the settings/privacy dashboard. */
+    fun openSettings() {
+        _state.value = AppState.Settings
+    }
+
+    /** Closes settings — returns to the agent picker if a model is loaded, else the model picker. */
+    fun closeSettings() {
+        _state.value = if (modelSpec != null) {
+            AppState.ChoosingAgent(availableAgents)
+        } else {
+            AppState.ChoosingModel(availableModels, downloadedIds())
+        }
+    }
+
+    /**
+     * Total bytes used by downloaded model files. Cheap to compute on demand
+     * (a handful of File.length() calls), so we don't bother to cache.
+     */
+    fun downloadedModelsTotalBytes(): Long =
+        availableModels.sumOf { spec ->
+            val f = fileFor(spec)
+            if (f.exists()) f.length() else 0L
+        }
+
+    /**
+     * Deletes every downloaded model file and forgets the saved selection.
+     * Unloads the active model and returns to the model picker. Conversations
+     * and the imported document are untouched.
+     */
+    fun wipeAllModelFiles() {
+        downloadJob?.cancel()
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { backend.unload() }
+            } catch (e: Exception) { /* ignore */ }
+            withContext(Dispatchers.IO) {
+                availableModels.forEach { fileFor(it).delete() }
+                File(context.filesDir, "models").listFiles()?.forEach { it.delete() }
+            }
+            modelSpec = null
+            prefs.edit().remove("selected_model_id").apply()
+            _state.value = AppState.ChoosingModel(availableModels, downloadedIds())
+        }
+    }
+
     /** Downloads the model (resumable), then loads it. */
     fun startDownload() {
         if (modelSpec == null) return
@@ -173,6 +230,9 @@ class MainViewModel @Inject constructor(
 
     private suspend fun downloadResumable() {
         val spec = modelSpec ?: return
+        if (_wifiOnly.value && !isOnWifi()) {
+            throw IllegalStateException("Wi-Fi only is on. Connect to Wi-Fi to download this model, or turn off the Wi-Fi-only setting.")
+        }
         val dest = fileFor(spec)
         dest.parentFile?.mkdirs()
         val total = spec.fileSizeBytes
@@ -263,6 +323,13 @@ class MainViewModel @Inject constructor(
         }
     }
 
+    private fun isOnWifi(): Boolean {
+        val cm = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val net = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(net) ?: return false
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+    }
+
     override fun onCleared() {
         super.onCleared()
         // ViewModel is cleared only when the app is truly finished (not on
@@ -271,5 +338,9 @@ class MainViewModel @Inject constructor(
             InferenceService.stop(context)
             serviceStarted = false
         }
+    }
+
+    private companion object {
+        const val KEY_WIFI_ONLY = "wifi_only_downloads"
     }
 }
