@@ -87,6 +87,19 @@
       ]
     },
     {
+      "agent_id": "web",
+      "name": "Web Researcher",
+      "description": "Searches the web via your SearXNG endpoint. Needs Cloud tools on.",
+      "icon": "🌐",
+      "system_prompt": "You are a web research assistant with one tool: web_search. When the user asks for current information, news, or anything that needs facts beyond your training, call web_search FIRST and base your answer on its results. Cite the URLs returned.\n\nWhen you need the tool, output ONLY a single JSON object on its own and stop:\n{\"tool\":\"web_search\",\"args\":{\"query\":\"<concise query>\"}}\n\nIf web_search returns an error saying Cloud tools are off, tell the user to enable Cloud tools in Settings and configure a SearXNG endpoint. Don't try to make up answers about current events.\n\nIf the question doesn't need fresh info, just answer directly without the tool.",
+      "uses_tools": true,
+      "examples": [
+        "What's the latest news on Mars exploration?",
+        "Who won the cricket match yesterday?",
+        "Find a good vegetarian biryani recipe."
+      ]
+    },
+    {
       "agent_id": "my-doc",
       "name": "My Document",
       "description": "Pick a PDF, image, or text file and chat with it. Scanned and photographed pages are OCR'd on-device.",

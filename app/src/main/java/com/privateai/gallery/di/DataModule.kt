@@ -10,6 +10,8 @@ import com.privateai.gallery.data.MIGRATION_2_3
 import com.privateai.gallery.data.RoomConversationStore
 import com.privateai.gallery.rag.KnowledgeAugmenter
 import com.privateai.gallery.rag.KnowledgeService
+import com.privateai.gallery.tools.RealToolRegistry
+import com.privateai.gallery.tools.ToolRegistry
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -58,4 +60,8 @@ abstract class StoreModule {
     @Binds
     @Singleton
     abstract fun bindKnowledge(impl: KnowledgeService): KnowledgeAugmenter
+
+    @Binds
+    @Singleton
+    abstract fun bindToolRegistry(impl: RealToolRegistry): ToolRegistry
 }

@@ -1,93 +1,73 @@
 package com.privateai.gallery.tools
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.doubleOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.net.HttpURLConnection
+import java.net.URL
+import java.net.URLEncoder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
+import javax.inject.Inject
+import javax.inject.Singleton
 
 /**
- * One executable local tool. Tools are pure functions over JSON args returning
- * a JSON object. They never touch the network or filesystem (this MVP).
+ * One executable tool. Tools are suspending functions over JSON args returning
+ * a JSON object. They may do I/O (local: filesystem, time; cloud: HTTP) — the
+ * suspend signature reflects that.
  */
 data class Tool(
     val name: String,
     val description: String,
     val example: String,
-    val execute: (JsonObject) -> JsonObject,
+    val execute: suspend (JsonObject) -> JsonObject,
 )
 
-/**
- * The set of tools available to agents that opt in. Lookups are by exact name.
- * Adding a tool is a one-liner here plus its impl in this package.
- */
-object ToolRegistry {
+/** Dispatcher for tool calls. Interface so unit tests can stub. */
+interface ToolRegistry {
+    suspend fun dispatch(name: String, args: JsonObject): JsonObject
+}
 
+/**
+ * Real registry: always-on local tools (clock, calculator, unit converter)
+ * plus the gated `web_search` which only runs when [CloudToolsConfig] is
+ * enabled AND a SearXNG URL is set.
+ *
+ * The web_search tool is registered unconditionally so the model's tool
+ * declaration / prompt stays stable; the gate runs at dispatch time and
+ * returns a clear `{"error":"..."}` if cloud tools aren't enabled, which
+ * the model can relay to the user.
+ */
+@Singleton
+class RealToolRegistry @Inject constructor(
+    private val cloudConfig: CloudToolsConfig,
+) : ToolRegistry {
     private val json = Json { ignoreUnknownKeys = true }
 
     val tools: Map<String, Tool> = listOf(
-        Tool(
-            name = "time.now",
-            description = "Returns the current wall-clock date and time in the user's local timezone.",
-            example = """{"tool":"time.now","args":{}}""",
-            execute = { _ ->
-                val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US)
-                fmt.timeZone = TimeZone.getDefault()
-                buildJsonObject {
-                    put("now", JsonPrimitive(fmt.format(Date())))
-                }
-            },
-        ),
-        Tool(
-            name = "calculator",
-            description = "Evaluates an arithmetic expression. Supports + - * / ^ % and parentheses.",
-            example = """{"tool":"calculator","args":{"expression":"(3+4)*5"}}""",
-            execute = { args ->
-                val expr = args["expression"]?.jsonPrimitive?.contentOrNull
-                    ?: throw IllegalArgumentException("missing 'expression'")
-                val value = Calculator.evaluate(expr)
-                buildJsonObject {
-                    put("expression", JsonPrimitive(expr))
-                    put("value", JsonPrimitive(value))
-                }
-            },
-        ),
-        Tool(
-            name = "unit_converter",
-            description = "Converts a numeric value between units (volume, weight, distance, time, temperature). " +
-                "Examples of units: tsp, tbsp, cup, ml, l, g, kg, oz, lb, m, km, in, ft, mi, c, f, k.",
-            example = """{"tool":"unit_converter","args":{"value":240,"from":"ml","to":"cup"}}""",
-            execute = { args ->
-                val value = args["value"]?.jsonPrimitive?.doubleOrNull
-                    ?: throw IllegalArgumentException("missing or non-numeric 'value'")
-                val from = args["from"]?.jsonPrimitive?.contentOrNull
-                    ?: throw IllegalArgumentException("missing 'from'")
-                val to = args["to"]?.jsonPrimitive?.contentOrNull
-                    ?: throw IllegalArgumentException("missing 'to'")
-                val result = UnitConverter.convert(value, from, to)
-                buildJsonObject {
-                    put("value", JsonPrimitive(value))
-                    put("from", JsonPrimitive(from))
-                    put("to", JsonPrimitive(result.unit))
-                    put("result", JsonPrimitive(result.value))
-                }
-            },
-        ),
+        timeNow(),
+        calculator(),
+        unitConverter(),
+        webSearch(),
     ).associateBy { it.name }
 
     /**
-     * Executes a tool call. Returns a JSON object that the orchestration layer
-     * will feed back into the model. Errors are returned as `{"error":"..."}`
-     * rather than thrown so the model can react and continue.
+     * Executes a tool call. Errors are returned as `{"error":"..."}` rather
+     * than thrown so the model can read them and decide what to say next.
      */
-    fun dispatch(name: String, args: JsonObject): JsonObject {
+    override suspend fun dispatch(name: String, args: JsonObject): JsonObject {
         val tool = tools[name] ?: return buildJsonObject {
             put("error", JsonPrimitive("unknown tool: $name"))
         }
@@ -99,4 +79,118 @@ object ToolRegistry {
     }
 
     fun parse(raw: String): JsonObject = json.decodeFromString(JsonObject.serializer(), raw)
+
+    // --- tools ---
+
+    private fun timeNow() = Tool(
+        name = "time.now",
+        description = "Returns the current wall-clock date and time in the user's local timezone.",
+        example = """{"tool":"time.now","args":{}}""",
+        execute = { _ ->
+            val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm:ss z", Locale.US)
+            fmt.timeZone = TimeZone.getDefault()
+            buildJsonObject { put("now", JsonPrimitive(fmt.format(Date()))) }
+        },
+    )
+
+    private fun calculator() = Tool(
+        name = "calculator",
+        description = "Evaluates an arithmetic expression. Supports + - * / ^ % and parentheses.",
+        example = """{"tool":"calculator","args":{"expression":"(3+4)*5"}}""",
+        execute = { args ->
+            val expr = args["expression"]?.jsonPrimitive?.contentOrNull
+                ?: throw IllegalArgumentException("missing 'expression'")
+            val value = Calculator.evaluate(expr)
+            buildJsonObject {
+                put("expression", JsonPrimitive(expr))
+                put("value", JsonPrimitive(value))
+            }
+        },
+    )
+
+    private fun unitConverter() = Tool(
+        name = "unit_converter",
+        description = "Converts a numeric value between units (volume, weight, distance, time, temperature). " +
+            "Examples of units: tsp, tbsp, cup, ml, l, g, kg, oz, lb, m, km, in, ft, mi, c, f, k.",
+        example = """{"tool":"unit_converter","args":{"value":240,"from":"ml","to":"cup"}}""",
+        execute = { args ->
+            val value = args["value"]?.jsonPrimitive?.doubleOrNull
+                ?: throw IllegalArgumentException("missing or non-numeric 'value'")
+            val from = args["from"]?.jsonPrimitive?.contentOrNull
+                ?: throw IllegalArgumentException("missing 'from'")
+            val to = args["to"]?.jsonPrimitive?.contentOrNull
+                ?: throw IllegalArgumentException("missing 'to'")
+            val result = UnitConverter.convert(value, from, to)
+            buildJsonObject {
+                put("value", JsonPrimitive(value))
+                put("from", JsonPrimitive(from))
+                put("to", JsonPrimitive(result.unit))
+                put("result", JsonPrimitive(result.value))
+            }
+        },
+    )
+
+    private fun webSearch() = Tool(
+        name = "web_search",
+        description = "Searches the web via the user-configured SearXNG endpoint. " +
+            "Only available when Cloud tools is enabled in Settings. Returns top 3 results.",
+        example = """{"tool":"web_search","args":{"query":"latest news on Mars"}}""",
+        execute = { args ->
+            if (!cloudConfig.enabled.value) {
+                return@Tool buildJsonObject {
+                    put("error", JsonPrimitive("Cloud tools are off. The user can turn them on in Settings → Cloud tools."))
+                }
+            }
+            val baseUrl = cloudConfig.searxngUrl.value
+            if (baseUrl.isBlank()) {
+                return@Tool buildJsonObject {
+                    put("error", JsonPrimitive("No SearXNG URL configured. The user can set one in Settings → Cloud tools."))
+                }
+            }
+            val query = args["query"]?.jsonPrimitive?.contentOrNull
+                ?: throw IllegalArgumentException("missing 'query'")
+            doSearxngSearch(baseUrl, query)
+        },
+    )
+
+    private suspend fun doSearxngSearch(baseUrl: String, query: String): JsonObject =
+        withContext(Dispatchers.IO) {
+            val url = URL("$baseUrl/search?q=${URLEncoder.encode(query, "UTF-8")}&format=json")
+            val conn = (url.openConnection() as HttpURLConnection).apply {
+                connectTimeout = 10_000
+                readTimeout = 15_000
+                instanceFollowRedirects = true
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "Knit/0.1 (on-device LLM gallery)")
+            }
+            try {
+                val code = conn.responseCode
+                if (code !in 200..299) {
+                    return@withContext buildJsonObject {
+                        put("error", JsonPrimitive("SearXNG returned HTTP $code."))
+                    }
+                }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val parsed = runCatching { json.decodeFromString(JsonObject.serializer(), body) }.getOrNull()
+                val results: JsonArray = parsed?.get("results")?.let { it as? JsonArray } ?: buildJsonArray {}
+                val top = results.take(3).mapNotNull { entry ->
+                    val obj = entry as? JsonObject ?: return@mapNotNull null
+                    buildJsonObject {
+                        put("title", JsonPrimitive(obj["title"]?.jsonPrimitive?.contentOrNull ?: ""))
+                        put("url", JsonPrimitive(obj["url"]?.jsonPrimitive?.contentOrNull ?: ""))
+                        put("snippet", JsonPrimitive(obj["content"]?.jsonPrimitive?.contentOrNull ?: ""))
+                    }
+                }
+                buildJsonObject {
+                    put("query", JsonPrimitive(query))
+                    put("results", buildJsonArray { top.forEach { add(it) } })
+                }
+            } catch (e: Exception) {
+                buildJsonObject {
+                    put("error", JsonPrimitive(e.message ?: "search failed"))
+                }
+            } finally {
+                conn.disconnect()
+            }
+        }
 }

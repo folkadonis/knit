@@ -739,6 +739,25 @@ private fun ChattingScreen(
                 onRename = { renaming = true },
                 modifier = Modifier.weight(1f),
             )
+            // Cloud-tools indicator — visible whenever the toggle is on so
+            // users are never surprised that an agent might reach out.
+            val cloudVm: CloudToolsViewModel = hiltViewModel()
+            val cloudOn by cloudVm.enabled.collectAsState()
+            if (cloudOn) {
+                Box(
+                    modifier = Modifier
+                        .padding(end = 8.dp)
+                        .clip(RoundedCornerShape(KnitTheme.radius.sm))
+                        .background(KnitTheme.colors.peach50)
+                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                ) {
+                    Text(
+                        "CLOUD",
+                        style = KnitTheme.typography.overline,
+                        color = KnitTheme.colors.peach900,
+                    )
+                }
+            }
             TextButton(onClick = onNewChat) {
                 Text("New", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
             }
@@ -1176,6 +1195,8 @@ private fun SettingsScreen(
             )
         }
 
+        CloudToolsSection()
+
         SettingsSection("About") {
             Text("Knit", style = KnitTheme.typography.h3, color = KnitTheme.colors.ink)
             Text(
@@ -1190,6 +1211,61 @@ private fun SettingsScreen(
                 color = KnitTheme.colors.smoke,
             )
         }
+    }
+}
+
+/** Cloud tools section: opt-in toggle + SearXNG URL field. Loud about what
+ *  it means for the privacy story. */
+@Composable
+private fun CloudToolsSection(vm: CloudToolsViewModel = hiltViewModel()) {
+    val enabled by vm.enabled.collectAsState()
+    val url by vm.searxngUrl.collectAsState()
+    var urlInput by remember(url) { mutableStateOf(url) }
+
+    SettingsSection("Cloud tools") {
+        Text(
+            "Off by default. When on, agents can reach the internet via a search endpoint you provide. Replies will no longer be fully on-device.",
+            style = KnitTheme.typography.caption,
+            color = KnitTheme.colors.smoke,
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "Enable cloud tools",
+                    style = KnitTheme.typography.body,
+                    color = KnitTheme.colors.ink,
+                )
+                Text(
+                    if (enabled) "On — agents can call web_search" else "Off — replies stay on-device",
+                    style = KnitTheme.typography.caption,
+                    color = if (enabled) KnitTheme.colors.peach700 else KnitTheme.colors.smoke,
+                )
+            }
+            Switch(checked = enabled, onCheckedChange = { vm.setEnabled(it) })
+        }
+        OutlinedTextField(
+            value = urlInput,
+            onValueChange = { urlInput = it },
+            singleLine = true,
+            enabled = enabled,
+            label = { Text("SearXNG URL", style = KnitTheme.typography.caption) },
+            placeholder = {
+                Text(
+                    "https://your-searxng.example.com",
+                    style = KnitTheme.typography.body,
+                    color = KnitTheme.colors.mist,
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        KnitOutlinedButton(
+            onClick = { vm.setSearxngUrl(urlInput) },
+            enabled = enabled && urlInput.trim() != url,
+            label = "Save endpoint",
+        )
     }
 }
 

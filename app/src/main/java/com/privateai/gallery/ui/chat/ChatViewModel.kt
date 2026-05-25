@@ -43,6 +43,7 @@ class ChatViewModel @Inject constructor(
     private val store: ConversationStore,
     private val knowledge: KnowledgeAugmenter,
     private val loadedModel: LoadedModelState,
+    private val tools: ToolRegistry,
 ) : ViewModel() {
 
     private val histories = mutableMapOf<SessionKey, MutableList<ChatMessage>>()
@@ -240,7 +241,7 @@ class ChatViewModel @Inject constructor(
                 return output
             }
 
-            val result = ToolRegistry.dispatch(call.tool, call.args)
+            val result = tools.dispatch(call.tool, call.args)
             turns += "assistant" to output
             turns += "user" to "Tool result for ${call.tool}: $result. Now reply to the user in plain language."
             iterations++
