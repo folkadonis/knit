@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -33,7 +34,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
@@ -299,6 +302,8 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
     val ggufPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.sideloadModel(uri)
     }
+    var pendingRemoval by remember { mutableStateOf<com.privateai.gallery.model.ModelSpec?>(null) }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -311,13 +316,14 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
         state.models.forEach { spec ->
             val downloaded = spec.modelId in state.downloadedIds
             val isSideloaded = spec.modelId.startsWith("sideloaded-")
+            val canRemove = downloaded || isSideloaded
             Card(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clickable { viewModel.selectModel(spec) },
             ) {
                 Row(
-                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                    modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp).fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -339,8 +345,46 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
                         style = MaterialTheme.typography.labelLarge,
                         color = MaterialTheme.colorScheme.primary,
                     )
+                    if (canRemove) {
+                        TextButton(
+                            onClick = { pendingRemoval = spec },
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) {
+                            Text(
+                                "×",
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
                 }
             }
+        }
+
+        pendingRemoval?.let { spec ->
+            AlertDialog(
+                onDismissRequest = { pendingRemoval = null },
+                title = { Text("Remove model?") },
+                text = {
+                    val sizeMb = spec.fileSizeBytes / 1_000_000
+                    Text(
+                        if (spec.modelId.startsWith("sideloaded-")) {
+                            "${spec.displayName} ($sizeMb MB) will be removed from this device. You'll need to re-sideload to use it again."
+                        } else {
+                            "${spec.displayName} ($sizeMb MB) will be deleted. You can re-download it from the picker."
+                        },
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        viewModel.removeModel(spec.modelId)
+                        pendingRemoval = null
+                    }) { Text("Remove") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingRemoval = null }) { Text("Cancel") }
+                },
+            )
         }
         HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
         Card(modifier = Modifier.fillMaxWidth()) {

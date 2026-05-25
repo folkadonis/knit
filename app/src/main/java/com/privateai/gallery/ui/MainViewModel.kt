@@ -224,6 +224,33 @@ class MainViewModel @Inject constructor(
     }
 
     /**
+     * Removes a single model: deletes its .gguf, unregisters it if it was
+     * sideloaded, unloads the backend if this was the active model, and
+     * refreshes the picker state.
+     */
+    fun removeModel(modelId: String) {
+        downloadJob?.cancel()
+        viewModelScope.launch {
+            val wasActive = modelSpec?.modelId == modelId
+            if (wasActive) {
+                try {
+                    withContext(Dispatchers.IO) { backend.unload() }
+                } catch (e: Exception) { /* ignore */ }
+                modelSpec = null
+                prefs.edit().remove("selected_model_id").apply()
+            }
+            withContext(Dispatchers.IO) {
+                val spec = availableModels().firstOrNull { it.modelId == modelId }
+                spec?.let { fileFor(it).delete() }
+            }
+            if (modelId.startsWith("sideloaded-")) {
+                sideloaded.remove(modelId)
+            }
+            _state.value = AppState.ChoosingModel(availableModels(), downloadedIds())
+        }
+    }
+
+    /**
      * Imports a user-picked .gguf file as a usable model. Copies the bytes
      * to private storage, registers it, and auto-loads it. Surfaces progress
      * via the existing [AppState.Downloading] state (same shape; semantically
