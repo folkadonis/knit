@@ -10,11 +10,13 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.privateai.gallery.R
 
 /**
  * Knit design system — Jetpack Compose theme.
@@ -95,10 +97,19 @@ private val DarkColors = KnitColors(
 
 // --- typography ---
 
-// TODO: bundle Fraunces / Inter / JetBrains Mono in res/font/ and swap these.
-private val FrauncesFamily = FontFamily.Serif
-private val InterFamily = FontFamily.SansSerif
-private val MonoFamily = FontFamily.Monospace
+// Latin-subset TTFs bundled at app/src/main/res/font/.
+// Only weights 400/500 per the brand spec (no heavy/bold).
+private val FrauncesFamily = FontFamily(
+    Font(R.font.fraunces_regular, FontWeight.Normal),
+    Font(R.font.fraunces_medium, FontWeight.Medium),
+)
+private val InterFamily = FontFamily(
+    Font(R.font.inter_regular, FontWeight.Normal),
+    Font(R.font.inter_medium, FontWeight.Medium),
+)
+private val MonoFamily = FontFamily(
+    Font(R.font.jetbrainsmono_regular, FontWeight.Normal),
+)
 
 data class KnitTypography(
     val display: TextStyle, val h1: TextStyle, val h2: TextStyle, val h3: TextStyle,
