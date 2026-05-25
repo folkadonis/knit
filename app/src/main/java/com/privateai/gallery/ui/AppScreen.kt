@@ -54,43 +54,7 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
         is AppState.CheckingModel -> Centered { LoadingBlock("Checking model…") }
         is AppState.LoadingModel -> Centered { LoadingBlock("Loading model…") }
 
-        is AppState.ChoosingModel -> Column(
-            modifier = Modifier.fillMaxSize().padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Text(
-                "Choose a model",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(vertical = 8.dp),
-            )
-            s.models.forEach { spec ->
-                val downloaded = spec.modelId in s.downloadedIds
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { viewModel.selectModel(spec) },
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp).fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(spec.displayName, style = MaterialTheme.typography.titleMedium)
-                            val sizeMb = spec.fileSizeBytes / 1_000_000
-                            Text(
-                                "${spec.parametersB}B • $sizeMb MB • ${spec.license}",
-                                style = MaterialTheme.typography.bodySmall,
-                            )
-                        }
-                        Text(
-                            if (downloaded) "Downloaded" else "Download",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                }
-            }
-        }
+        is AppState.ChoosingModel -> ChoosingModelScreen(state = s, viewModel = viewModel)
 
         is AppState.Downloading -> Centered {
             Column(
@@ -326,6 +290,78 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
                 color = MaterialTheme.colorScheme.error,
                 modifier = Modifier.clickable { viewModel.dismissError() },
             )
+        }
+    }
+}
+
+@Composable
+private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainViewModel) {
+    val ggufPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.sideloadModel(uri)
+    }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Text(
+            "Choose a model",
+            style = MaterialTheme.typography.headlineSmall,
+            modifier = Modifier.padding(vertical = 8.dp),
+        )
+        state.models.forEach { spec ->
+            val downloaded = spec.modelId in state.downloadedIds
+            val isSideloaded = spec.modelId.startsWith("sideloaded-")
+            Card(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { viewModel.selectModel(spec) },
+            ) {
+                Row(
+                    modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(spec.displayName, style = MaterialTheme.typography.titleMedium)
+                        val sizeMb = spec.fileSizeBytes / 1_000_000
+                        val subtitle = if (isSideloaded) {
+                            "Sideloaded • $sizeMb MB • family=${spec.family}"
+                        } else {
+                            "${spec.parametersB}B • $sizeMb MB • ${spec.license}"
+                        }
+                        Text(subtitle, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Text(
+                        when {
+                            isSideloaded -> "Ready"
+                            downloaded -> "Downloaded"
+                            else -> "Download"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
+            }
+        }
+        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    "Got a .gguf file already? Skip the download and load it from your device.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Text(
+                    "Filename should contain \"llama\" or \"qwen\" so the right chat template is picked. Otherwise the Qwen template is used as a fallback.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedButton(onClick = {
+                    // GGUF has no registered MIME — accept anything and trust the user.
+                    ggufPicker.launch(arrayOf("*/*"))
+                }) { Text("Sideload .gguf from device") }
+            }
         }
     }
 }

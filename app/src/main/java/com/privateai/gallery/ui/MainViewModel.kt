@@ -12,6 +12,9 @@ import com.privateai.gallery.inference.InferenceService
 import com.privateai.gallery.inference.LoadedModelState
 import com.privateai.gallery.model.ModelCatalog
 import com.privateai.gallery.model.ModelSpec
+import com.privateai.gallery.model.SideloadedModelStore
+import android.net.Uri
+import android.provider.OpenableColumns
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -48,6 +51,7 @@ class MainViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val backend: InferenceBackend,
     private val loadedModel: LoadedModelState,
+    private val sideloaded: SideloadedModelStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<AppState>(AppState.CheckingModel)
@@ -65,9 +69,13 @@ class MainViewModel @Inject constructor(
         prefs.edit().putBoolean(KEY_WIFI_ONLY, value).apply()
     }
 
-    // Catalog entries that point at a real (non-placeholder) download URL.
-    private val availableModels: List<ModelSpec> =
+    // Catalog entries with a real (non-placeholder) download URL.
+    private val catalogModels: List<ModelSpec> =
         ModelCatalog.loadFromAssets(context).filter { !it.downloadUrl.contains("REPLACE") }
+
+    /** Catalog + currently sideloaded models, recomputed on demand so the
+     *  picker reflects sideload adds/removes immediately. */
+    private fun availableModels(): List<ModelSpec> = catalogModels + sideloaded.models.value
 
     private val availableAgents: List<AgentSpec> = AgentCatalog.loadFromAssets(context)
 
@@ -92,7 +100,7 @@ class MainViewModel @Inject constructor(
 
     /** Ids of available models whose target file is fully downloaded (length matches). */
     private fun downloadedIds(): Set<String> =
-        availableModels.filter { spec ->
+        availableModels().filter { spec ->
             val f = fileFor(spec)
             f.exists() && f.length() == spec.fileSizeBytes
         }.map { it.modelId }.toSet()
@@ -115,7 +123,7 @@ class MainViewModel @Inject constructor(
         _state.value = AppState.CheckingModel
         viewModelScope.launch {
             val savedId = savedModelId()
-            val saved = availableModels.firstOrNull { it.modelId == savedId }
+            val saved = availableModels().firstOrNull { it.modelId == savedId }
             val savedFile = saved?.let { fileFor(it) }
             if (saved != null && savedFile != null &&
                 savedFile.exists() && savedFile.length() == saved.fileSizeBytes
@@ -123,7 +131,7 @@ class MainViewModel @Inject constructor(
                 modelSpec = saved
                 loadModel()
             } else {
-                _state.value = AppState.ChoosingModel(availableModels, downloadedIds())
+                _state.value = AppState.ChoosingModel(availableModels(), downloadedIds())
             }
         }
     }
@@ -155,7 +163,7 @@ class MainViewModel @Inject constructor(
             } catch (e: Exception) {
                 // Ignore unload failures; we're discarding the model anyway.
             }
-            _state.value = AppState.ChoosingModel(availableModels, downloadedIds())
+            _state.value = AppState.ChoosingModel(availableModels(), downloadedIds())
         }
     }
 
@@ -179,7 +187,7 @@ class MainViewModel @Inject constructor(
         _state.value = if (modelSpec != null) {
             AppState.ChoosingAgent(availableAgents)
         } else {
-            AppState.ChoosingModel(availableModels, downloadedIds())
+            AppState.ChoosingModel(availableModels(), downloadedIds())
         }
     }
 
@@ -188,7 +196,7 @@ class MainViewModel @Inject constructor(
      * (a handful of File.length() calls), so we don't bother to cache.
      */
     fun downloadedModelsTotalBytes(): Long =
-        availableModels.sumOf { spec ->
+        availableModels().sumOf { spec ->
             val f = fileFor(spec)
             if (f.exists()) f.length() else 0L
         }
@@ -205,13 +213,55 @@ class MainViewModel @Inject constructor(
                 withContext(Dispatchers.IO) { backend.unload() }
             } catch (e: Exception) { /* ignore */ }
             withContext(Dispatchers.IO) {
-                availableModels.forEach { fileFor(it).delete() }
+                availableModels().forEach { fileFor(it).delete() }
                 File(context.filesDir, "models").listFiles()?.forEach { it.delete() }
             }
+            sideloaded.clearAll()
             modelSpec = null
             prefs.edit().remove("selected_model_id").apply()
-            _state.value = AppState.ChoosingModel(availableModels, downloadedIds())
+            _state.value = AppState.ChoosingModel(availableModels(), downloadedIds())
         }
+    }
+
+    /**
+     * Imports a user-picked .gguf file as a usable model. Copies the bytes
+     * to private storage, registers it, and auto-loads it. Surfaces progress
+     * via the existing [AppState.Downloading] state (same shape; semantically
+     * a copy from disk rather than an HTTP fetch).
+     */
+    fun sideloadModel(uri: Uri) {
+        if (downloadJob?.isActive == true) return
+        downloadJob = viewModelScope.launch {
+            try {
+                val displayName = resolveDisplayName(uri)
+                _state.value = AppState.Downloading(percent = 0, downloadedBytes = 0, totalBytes = 0)
+                val spec = sideloaded.sideload(uri, displayName) { copied, total ->
+                    val percent = if (total > 0) (copied * 100 / total).toInt() else 0
+                    _state.value = AppState.Downloading(
+                        percent = percent,
+                        downloadedBytes = copied,
+                        totalBytes = total.coerceAtLeast(copied),
+                    )
+                }
+                modelSpec = spec
+                persistModelId(spec.modelId)
+                loadModel()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _state.value = AppState.Error(e.message ?: "Sideload failed")
+            }
+        }
+    }
+
+    private fun resolveDisplayName(uri: Uri): String {
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+            if (c.moveToFirst()) {
+                val name = c.getString(0)
+                if (!name.isNullOrBlank()) return name
+            }
+        }
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "model.gguf"
     }
 
     /** Downloads the model (resumable), then loads it. */
@@ -297,7 +347,7 @@ class MainViewModel @Inject constructor(
 
     private suspend fun loadModel() {
         val spec = modelSpec ?: run {
-            _state.value = AppState.ChoosingModel(availableModels, downloadedIds())
+            _state.value = AppState.ChoosingModel(availableModels(), downloadedIds())
             return
         }
         _state.value = AppState.LoadingModel
