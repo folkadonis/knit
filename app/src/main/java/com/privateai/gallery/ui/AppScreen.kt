@@ -214,7 +214,7 @@ private fun ChattingScreen(
         }
 
         Box(modifier = Modifier.weight(1f)) {
-            ChatScreen()
+            ChatScreen(examples = agent.examples)
         }
     }
 }

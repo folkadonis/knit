@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
@@ -31,7 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 
 @Composable
-fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
+fun ChatScreen(
+    viewModel: ChatViewModel = hiltViewModel(),
+    examples: List<String> = emptyList(),
+) {
     val state by viewModel.uiState.collectAsState()
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
@@ -44,12 +50,21 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
     }
 
     Column(modifier = Modifier.fillMaxSize().imePadding()) {
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(state.messages) { msg -> MessageBubble(msg) }
+        if (state.messages.isEmpty() && examples.isNotEmpty()) {
+            EmptyChatHints(
+                examples = examples,
+                enabled = !state.generating,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+                onSend = { text -> viewModel.send(text) },
+            )
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                items(state.messages) { msg -> MessageBubble(msg) }
+            }
         }
 
         Row(
@@ -77,6 +92,41 @@ fun ChatScreen(viewModel: ChatViewModel = hiltViewModel()) {
             ) {
                 Text("Send")
             }
+        }
+    }
+}
+
+@Composable
+private fun EmptyChatHints(
+    examples: List<String>,
+    enabled: Boolean,
+    onSend: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(modifier = Modifier.weight(1f, fill = false))
+        Text(
+            "Try one of these to start:",
+            style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        examples.forEach { example ->
+            AssistChip(
+                onClick = { if (enabled) onSend(example) },
+                enabled = enabled,
+                label = {
+                    Text(
+                        example,
+                        style = MaterialTheme.typography.bodyMedium,
+                        // Wrap on long lines so chips don't truncate.
+                        maxLines = 4,
+                    )
+                },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
     }
 }
