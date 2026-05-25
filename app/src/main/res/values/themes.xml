@@ -1,4 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.PrivateAIGallery" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Window background uses Knit Cream so the splash/cold-start frame
+         doesn't flash pure white before Compose draws. Status bar / nav
+         bar stay system default; the Knit Compose theme paints everything
+         from setContent onward. -->
+    <style name="Theme.PrivateAIGallery" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/knit_cream</item>
+    </style>
 </resources>
