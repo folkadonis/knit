@@ -86,24 +86,41 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
         is AppState.ChoosingAgent -> {
             val chatViewModel: ChatViewModel = hiltViewModel()
             Column(
-                modifier = Modifier.fillMaxSize().padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("Choose an agent", style = MaterialTheme.typography.headlineSmall)
+                        Text(
+                            "PICK AN AGENT",
+                            style = KnitTheme.typography.overline,
+                            color = KnitTheme.colors.smoke,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Choose an agent",
+                            style = KnitTheme.typography.h1,
+                            color = KnitTheme.colors.ink,
+                        )
                         Text(
                             viewModel.currentModelName ?: "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            style = KnitTheme.typography.caption,
+                            color = KnitTheme.colors.smoke,
                         )
                     }
-                    TextButton(onClick = { viewModel.openSettings() }) { Text("Settings") }
-                    TextButton(onClick = {
-                        chatViewModel.clearAll()
-                        viewModel.switchModel()
-                    }) { Text("Switch model") }
+                    Column(horizontalAlignment = Alignment.End) {
+                        TextButton(onClick = { viewModel.openSettings() }) {
+                            Text("Settings", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
+                        }
+                        TextButton(onClick = {
+                            chatViewModel.clearAll()
+                            viewModel.switchModel()
+                        }) {
+                            Text("Switch model", color = KnitTheme.colors.smoke, style = KnitTheme.typography.caption)
+                        }
+                    }
                 }
+                Spacer(Modifier.height(4.dp))
                 s.agents.forEach { agent -> AgentCard(agent, onClick = { viewModel.selectAgent(agent) }) }
             }
         }
@@ -224,25 +241,40 @@ private fun ChattingScreen(
         chatViewModel.setAgent(agent.agentId, agent.systemPrompt, agent.usesTools, context)
     }
     Column(modifier = Modifier.fillMaxSize()) {
+        // Top bar — hairline under it separates from chat per spec.
         Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text(
-                agent.icon,
-                style = MaterialTheme.typography.titleLarge,
-                modifier = Modifier.padding(end = 12.dp),
-            )
-            Column(modifier = Modifier.weight(1f)) {
-                Text(agent.name, style = MaterialTheme.typography.titleMedium)
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(KnitTheme.colors.plum50),
+                contentAlignment = Alignment.Center,
+            ) {
                 Text(
-                    modelName ?: "",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    agent.icon,
+                    style = KnitTheme.typography.h3,
+                    color = KnitTheme.colors.plum900,
                 )
             }
-            TextButton(onClick = onBackToAgents) { Text("Agents") }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(agent.name, style = KnitTheme.typography.h3, color = KnitTheme.colors.ink)
+                Text(
+                    modelName ?: "",
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.smoke,
+                )
+            }
+            TextButton(onClick = onBackToAgents) {
+                Text("Agents", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
+            }
         }
+        HorizontalDivider(color = KnitTheme.colors.borderDefault, thickness = 0.5.dp)
 
         if (agent.agentId == "my-doc") {
             UserDocumentBar()
@@ -340,73 +372,23 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
     var pendingRemoval by remember { mutableStateOf<com.privateai.gallery.model.ModelSpec?>(null) }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        Text(
-            "Choose a model",
-            style = MaterialTheme.typography.headlineSmall,
-            modifier = Modifier.padding(vertical = 8.dp),
-        )
+        SectionHeader(overline = "ON THIS DEVICE", title = "Choose a model")
         state.models.forEach { spec ->
-            val downloaded = spec.modelId in state.downloadedIds
-            val isSideloaded = spec.modelId.startsWith("sideloaded-")
-            val canRemove = downloaded || isSideloaded
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clickable { viewModel.selectModel(spec) },
-            ) {
-                Row(
-                    modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp).fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(spec.displayName, style = MaterialTheme.typography.titleMedium)
-                        val sizeMb = spec.fileSizeBytes / 1_000_000
-                        val subtitle = if (isSideloaded) {
-                            "Sideloaded • $sizeMb MB • family=${spec.family}"
-                        } else {
-                            "${spec.parametersB}B • $sizeMb MB • ${spec.license}"
-                        }
-                        Text(subtitle, style = MaterialTheme.typography.bodySmall)
-                        if (!isSideloaded && spec.license.contains("NC", ignoreCase = true)) {
-                            Text(
-                                "⚠ Non-commercial — research / personal use only",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error,
-                            )
-                        }
-                    }
-                    Text(
-                        when {
-                            isSideloaded -> "Ready"
-                            downloaded -> "Downloaded"
-                            else -> "Download"
-                        },
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                    )
-                    if (canRemove) {
-                        TextButton(
-                            onClick = { pendingRemoval = spec },
-                            contentPadding = PaddingValues(horizontal = 8.dp),
-                        ) {
-                            Text(
-                                "×",
-                                style = MaterialTheme.typography.headlineSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
+            ModelCard(
+                spec = spec,
+                isDownloaded = spec.modelId in state.downloadedIds,
+                onSelect = { viewModel.selectModel(spec) },
+                onRequestRemove = { pendingRemoval = spec },
+            )
         }
 
         pendingRemoval?.let { spec ->
             AlertDialog(
                 onDismissRequest = { pendingRemoval = null },
-                title = { Text("Remove model?") },
+                title = { Text("Remove model?", style = KnitTheme.typography.h3) },
                 text = {
                     val sizeMb = spec.fileSizeBytes / 1_000_000
                     Text(
@@ -415,38 +397,159 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
                         } else {
                             "${spec.displayName} ($sizeMb MB) will be deleted. You can re-download it from the picker."
                         },
+                        style = KnitTheme.typography.body,
                     )
                 },
                 confirmButton = {
                     TextButton(onClick = {
                         viewModel.removeModel(spec.modelId)
                         pendingRemoval = null
-                    }) { Text("Remove") }
+                    }) { Text("Remove", color = KnitTheme.colors.danger) }
                 },
                 dismissButton = {
-                    TextButton(onClick = { pendingRemoval = null }) { Text("Cancel") }
+                    TextButton(onClick = { pendingRemoval = null }) {
+                        Text("Cancel", color = KnitTheme.colors.smoke)
+                    }
                 },
+                containerColor = KnitTheme.colors.surfaceWhite,
             )
         }
-        HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-        Card(modifier = Modifier.fillMaxWidth()) {
+
+        Spacer(Modifier.height(8.dp))
+        SectionHeader(overline = "FROM YOUR DEVICE", title = null)
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(KnitTheme.radius.lg),
+            colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.surfaceWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+        ) {
             Column(
                 modifier = Modifier.padding(16.dp).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "Got a .gguf file already? Skip the download and load it from your device.",
-                    style = MaterialTheme.typography.bodyMedium,
+                    "Got a .gguf file? Skip the download and load it from your device.",
+                    style = KnitTheme.typography.body,
+                    color = KnitTheme.colors.ink,
                 )
                 Text(
                     "Filename should contain \"llama\" or \"qwen\" so the right chat template is picked. Otherwise the Qwen template is used as a fallback.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.smoke,
                 )
-                OutlinedButton(onClick = {
-                    // GGUF has no registered MIME — accept anything and trust the user.
-                    ggufPicker.launch(arrayOf("*/*"))
-                }) { Text("Sideload .gguf from device") }
+                Spacer(Modifier.height(4.dp))
+                OutlinedButton(
+                    onClick = { ggufPicker.launch(arrayOf("*/*")) },
+                    shape = RoundedCornerShape(KnitTheme.radius.md),
+                    border = BorderStroke(1.dp, KnitTheme.colors.brandPrimary),
+                ) {
+                    Text("Sideload .gguf", color = KnitTheme.colors.brandPrimary)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(overline: String, title: String?) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(
+            overline,
+            style = KnitTheme.typography.overline,
+            color = KnitTheme.colors.smoke,
+        )
+        if (title != null) {
+            Text(
+                title,
+                style = KnitTheme.typography.h1,
+                color = KnitTheme.colors.ink,
+            )
+        }
+    }
+}
+
+/** Knit-styled model picker card matching the agent gallery treatment. */
+@Composable
+private fun ModelCard(
+    spec: com.privateai.gallery.model.ModelSpec,
+    isDownloaded: Boolean,
+    onSelect: () -> Unit,
+    onRequestRemove: () -> Unit,
+) {
+    val isSideloaded = spec.modelId.startsWith("sideloaded-")
+    val canRemove = isDownloaded || isSideloaded
+    val sizeMb = spec.fileSizeBytes / 1_000_000
+    val subtitle = if (isSideloaded) {
+        "Sideloaded · $sizeMb MB · ${spec.family}"
+    } else {
+        "${spec.parametersB}B · $sizeMb MB · ${spec.license}"
+    }
+    val statusLabel = when {
+        isSideloaded -> "Ready"
+        isDownloaded -> "Downloaded"
+        else -> "Download"
+    }
+    val statusBg = when {
+        isSideloaded -> KnitTheme.colors.plum50
+        isDownloaded -> KnitTheme.colors.plum50
+        else -> KnitTheme.colors.peach50
+    }
+    val statusFg = when {
+        isSideloaded -> KnitTheme.colors.plum900
+        isDownloaded -> KnitTheme.colors.plum900
+        else -> KnitTheme.colors.peach900
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onSelect),
+        shape = RoundedCornerShape(KnitTheme.radius.lg),
+        colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.surfaceWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+    ) {
+        Row(
+            modifier = Modifier.padding(start = 16.dp, end = 12.dp, top = 14.dp, bottom = 14.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(spec.displayName, style = KnitTheme.typography.h3, color = KnitTheme.colors.ink)
+                Spacer(Modifier.height(2.dp))
+                Text(subtitle, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+                if (!isSideloaded && spec.license.contains("NC", ignoreCase = true)) {
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        "⚠ Non-commercial — research / personal only",
+                        style = KnitTheme.typography.caption,
+                        color = KnitTheme.colors.danger,
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            // Status pill
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(KnitTheme.radius.sm))
+                    .background(statusBg)
+                    .padding(horizontal = 10.dp, vertical = 4.dp),
+            ) {
+                Text(
+                    statusLabel,
+                    style = KnitTheme.typography.caption,
+                    color = statusFg,
+                )
+            }
+            if (canRemove) {
+                TextButton(
+                    onClick = onRequestRemove,
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                ) {
+                    Text(
+                        "×",
+                        style = KnitTheme.typography.h2,
+                        color = KnitTheme.colors.smoke,
+                    )
+                }
             }
         }
     }
@@ -519,16 +622,26 @@ private fun SettingsScreen(
     val modelsBytes = remember(modelName) { mainViewModel.downloadedModelsTotalBytes() }
 
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-            Text(
-                "Settings",
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = onClose) { Text("Done") }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    "SETTINGS",
+                    style = KnitTheme.typography.overline,
+                    color = KnitTheme.colors.smoke,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Your knit",
+                    style = KnitTheme.typography.h1,
+                    color = KnitTheme.colors.ink,
+                )
+            }
+            TextButton(onClick = onClose) {
+                Text("Done", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
+            }
         }
 
         SettingsSection("Privacy") {
@@ -536,17 +649,15 @@ private fun SettingsScreen(
             BulletLine("Imported documents are encrypted on disk")
             BulletLine("Inference runs on-device — no internet during chat")
             Spacer(Modifier.height(8.dp))
-            OutlinedButton(
+            KnitOutlinedButton(
                 onClick = { chatViewModel.clearAll() },
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Wipe all conversations") }
-            OutlinedButton(
+                label = "Wipe all conversations",
+            )
+            KnitOutlinedButton(
                 onClick = { userDocViewModel.clear() },
                 enabled = hasDocs,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(if (hasDocs) "Wipe all imported documents (${library.documents.size})" else "No imported documents")
-            }
+                label = if (hasDocs) "Wipe all imported documents (${library.documents.size})" else "No imported documents",
+            )
         }
 
         SettingsSection("Downloads") {
@@ -555,55 +666,108 @@ private fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Column(modifier = Modifier.weight(1f)) {
-                    Text("Only download on Wi-Fi", style = MaterialTheme.typography.bodyLarge)
+                    Text(
+                        "Only download on Wi-Fi",
+                        style = KnitTheme.typography.body,
+                        color = KnitTheme.colors.ink,
+                    )
                     Text(
                         "Protects your mobile data when fetching multi-GB models.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = KnitTheme.typography.caption,
+                        color = KnitTheme.colors.smoke,
                     )
                 }
                 Switch(checked = wifiOnly, onCheckedChange = { mainViewModel.setWifiOnly(it) })
             }
             Text(
                 "Downloaded model files: ${formatBytes(modelsBytes)}",
-                style = MaterialTheme.typography.bodyMedium,
+                style = KnitTheme.typography.body,
+                color = KnitTheme.colors.ink,
             )
-            OutlinedButton(
+            KnitOutlinedButton(
                 onClick = { mainViewModel.wipeAllModelFiles() },
                 enabled = modelsBytes > 0,
-                modifier = Modifier.fillMaxWidth(),
-            ) { Text("Delete all downloaded models") }
+                label = "Delete all downloaded models",
+            )
         }
 
         SettingsSection("About") {
-            Text("PrivateAI Gallery", style = MaterialTheme.typography.bodyLarge)
+            Text("Knit", style = KnitTheme.typography.h3, color = KnitTheme.colors.ink)
+            Text(
+                "Local AI. Woven in.",
+                style = KnitTheme.typography.caption,
+                color = KnitTheme.colors.smoke,
+            )
+            Spacer(Modifier.height(4.dp))
             Text(
                 "Current model: ${modelName ?: "none loaded"}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = KnitTheme.typography.caption,
+                color = KnitTheme.colors.smoke,
             )
         }
     }
 }
 
+/** Section wrapper: overline title + warm-white card containing [content]. */
 @Composable
 private fun SettingsSection(title: String, content: @Composable ColumnScope.() -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
-            title,
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.primary,
+            title.uppercase(),
+            style = KnitTheme.typography.overline,
+            color = KnitTheme.colors.smoke,
+            modifier = Modifier.padding(start = 4.dp),
         )
-        HorizontalDivider()
-        content()
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(KnitTheme.radius.lg),
+            colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.surfaceWhite),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                content = content,
+            )
+        }
     }
 }
 
 @Composable
 private fun BulletLine(text: String) {
     Row(verticalAlignment = Alignment.Top) {
-        Text("•  ", style = MaterialTheme.typography.bodyMedium)
-        Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        Text("•  ", style = KnitTheme.typography.body, color = KnitTheme.colors.brandAccent)
+        Text(
+            text,
+            style = KnitTheme.typography.body,
+            color = KnitTheme.colors.ink,
+            modifier = Modifier.weight(1f),
+        )
+    }
+}
+
+@Composable
+private fun KnitOutlinedButton(
+    onClick: () -> Unit,
+    label: String,
+    enabled: Boolean = true,
+) {
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(KnitTheme.radius.md),
+        border = BorderStroke(
+            1.dp,
+            if (enabled) KnitTheme.colors.brandPrimary else KnitTheme.colors.mist,
+        ),
+    ) {
+        Text(
+            label,
+            color = if (enabled) KnitTheme.colors.brandPrimary else KnitTheme.colors.mist,
+            style = KnitTheme.typography.body,
+        )
     }
 }
 
