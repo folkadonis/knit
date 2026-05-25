@@ -7,7 +7,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 
 @Database(
     entities = [ConversationEntity::class, TurnEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -27,5 +27,15 @@ val MIGRATION_2_3: Migration = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE conversations ADD COLUMN session_id TEXT NOT NULL DEFAULT ''")
         db.execSQL("ALTER TABLE conversations ADD COLUMN title TEXT")
+    }
+}
+
+/** Adds turns.latency_ms + turns.tokens for per-reply generation stats.
+ *  Both nullable — pre-existing rows backfill as NULL and the UI hides
+ *  the stat caption when either is missing. */
+val MIGRATION_3_4: Migration = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE turns ADD COLUMN latency_ms INTEGER")
+        db.execSQL("ALTER TABLE turns ADD COLUMN tokens INTEGER")
     }
 }

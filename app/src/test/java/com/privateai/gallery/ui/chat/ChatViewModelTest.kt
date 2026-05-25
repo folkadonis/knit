@@ -54,9 +54,11 @@ class ChatViewModelTest {
             role: String,
             content: String,
             title: String?,
+            latencyMs: Long?,
+            tokens: Int?,
         ) {
             turns.getOrPut(Triple(agentId, contextKey, sessionId)) { mutableListOf() }
-                .add(StoredTurn(role, content))
+                .add(StoredTurn(role, content, latencyMs, tokens))
         }
         override suspend fun allConversations() = emptyList<com.privateai.gallery.data.ConversationSummary>()
         override fun observeConversations() = kotlinx.coroutines.flow.flowOf(emptyList<com.privateai.gallery.data.ConversationSummary>())

@@ -14,7 +14,7 @@ class RoomConversationStore @Inject constructor(
     override suspend fun load(agentId: String, contextKey: String, sessionId: String): List<StoredTurn> {
         val conv = db.conversations().firstForSession(agentId, contextKey, sessionId) ?: return emptyList()
         return db.turns().forConversation(conv.conversationId)
-            .map { StoredTurn(role = it.role, content = it.content) }
+            .map { StoredTurn(role = it.role, content = it.content, latencyMs = it.latencyMs, tokens = it.tokens) }
     }
 
     override suspend fun append(
@@ -24,6 +24,8 @@ class RoomConversationStore @Inject constructor(
         role: String,
         content: String,
         title: String?,
+        latencyMs: Long?,
+        tokens: Int?,
     ) {
         val now = System.currentTimeMillis()
         val conv = db.conversations().firstForSession(agentId, contextKey, sessionId)
@@ -52,6 +54,8 @@ class RoomConversationStore @Inject constructor(
                 role = role,
                 content = content,
                 createdAt = now,
+                latencyMs = latencyMs,
+                tokens = tokens,
             )
         )
         db.conversations().touch(conv.conversationId, now)

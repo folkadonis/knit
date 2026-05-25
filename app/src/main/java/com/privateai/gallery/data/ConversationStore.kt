@@ -2,8 +2,15 @@ package com.privateai.gallery.data
 
 import kotlinx.coroutines.flow.Flow
 
-/** Persisted role/content pair for a single conversational turn. */
-data class StoredTurn(val role: String, val content: String)
+/** Persisted role/content pair for a single conversational turn.
+ *  [latencyMs] + [tokens] are only set for assistant turns saved on v4+;
+ *  earlier rows and user turns expose them as null. */
+data class StoredTurn(
+    val role: String,
+    val content: String,
+    val latencyMs: Long? = null,
+    val tokens: Int? = null,
+)
 
 /** Summary of one persisted session for list views. */
 data class ConversationSummary(
@@ -37,6 +44,8 @@ interface ConversationStore {
         role: String,
         content: String,
         title: String? = null,
+        latencyMs: Long? = null,
+        tokens: Int? = null,
     )
 
     /** Returns every session summary, most-recently-updated first. */

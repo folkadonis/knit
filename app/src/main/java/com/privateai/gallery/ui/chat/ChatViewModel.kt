@@ -84,7 +84,9 @@ class ChatViewModel @Inject constructor(
         _uiState.value = ChatUiState(messages = emptyList(), title = titles[key])
 
         if (histories[key] == null) {
-            val loaded = store.load(agentId, context, sessionId).map { ChatMessage(it.role, it.content) }
+            val loaded = store.load(agentId, context, sessionId).map {
+                ChatMessage(it.role, it.content, latencyMs = it.latencyMs, tokens = it.tokens)
+            }
             histories[key] = loaded.toMutableList()
         }
         // Only push if this is still the active session (user may have
@@ -188,12 +190,15 @@ class ChatViewModel @Inject constructor(
             }
 
             if (finalText.isNotEmpty()) {
+                val final = history[assistantIndex]
                 store.append(
                     agentId = key.agentId,
                     contextKey = key.contextKey,
                     sessionId = key.sessionId,
                     role = "assistant",
                     content = finalText,
+                    latencyMs = final.latencyMs,
+                    tokens = final.tokens,
                 )
             }
         }

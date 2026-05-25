@@ -50,4 +50,8 @@ data class TurnEntity(
     val role: String,
     val content: String,
     @androidx.room.ColumnInfo(name = "created_at") val createdAt: Long,
+    /** Wall-clock ms the model spent producing this turn (assistant turns only). Null for user turns and for assistant turns saved before v4. */
+    @androidx.room.ColumnInfo(name = "latency_ms") val latencyMs: Long? = null,
+    /** Number of streamed tokens (assistant turns only). Null on user turns and for assistant turns saved before v4. */
+    @androidx.room.ColumnInfo(name = "tokens") val tokens: Int? = null,
 )
