@@ -80,6 +80,10 @@ class RealToolRegistry @Inject constructor(
 
     fun parse(raw: String): JsonObject = json.decodeFromString(JsonObject.serializer(), raw)
 
+    private companion object {
+        val ALLOWED_TIME_RANGES = setOf("day", "month", "year")
+    }
+
     // --- tools ---
 
     private fun timeNow() = Tool(
@@ -132,9 +136,11 @@ class RealToolRegistry @Inject constructor(
 
     private fun webSearch() = Tool(
         name = "web_search",
-        description = "Searches the web via the user-configured SearXNG endpoint. " +
-            "Only available when Cloud tools is enabled in Settings. Returns top 3 results.",
-        example = """{"tool":"web_search","args":{"query":"latest news on Mars"}}""",
+        description = "Searches the web via the configured SearXNG endpoint. " +
+            "Only available when Cloud tools is enabled in Settings. Returns top 3 results. " +
+            "Optional args: time_range (one of day, month, year) to bias toward recent results; " +
+            "language (e.g. en, ta).",
+        example = """{"tool":"web_search","args":{"query":"latest news on Mars","time_range":"month"}}""",
         execute = { args ->
             if (!cloudConfig.enabled.value) {
                 return@Tool buildJsonObject {
@@ -149,13 +155,28 @@ class RealToolRegistry @Inject constructor(
             }
             val query = args["query"]?.jsonPrimitive?.contentOrNull
                 ?: throw IllegalArgumentException("missing 'query'")
-            doSearxngSearch(baseUrl, query)
+            val timeRange = args["time_range"]?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it in ALLOWED_TIME_RANGES }
+            val language = args["language"]?.jsonPrimitive?.contentOrNull
+                ?.takeIf { it.matches(Regex("[a-zA-Z-]{2,8}")) }
+            doSearxngSearch(baseUrl, query, timeRange, language)
         },
     )
 
-    private suspend fun doSearxngSearch(baseUrl: String, query: String): JsonObject =
+    private suspend fun doSearxngSearch(
+        baseUrl: String,
+        query: String,
+        timeRange: String?,
+        language: String?,
+    ): JsonObject =
         withContext(Dispatchers.IO) {
-            val url = URL("$baseUrl/search?q=${URLEncoder.encode(query, "UTF-8")}&format=json")
+            val params = buildString {
+                append("q=").append(URLEncoder.encode(query, "UTF-8"))
+                append("&format=json")
+                if (timeRange != null) append("&time_range=").append(timeRange)
+                if (language != null) append("&language=").append(language)
+            }
+            val url = URL("$baseUrl/search?$params")
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 connectTimeout = 10_000
                 readTimeout = 15_000

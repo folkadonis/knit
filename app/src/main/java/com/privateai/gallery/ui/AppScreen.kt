@@ -1221,10 +1221,11 @@ private fun CloudToolsSection(vm: CloudToolsViewModel = hiltViewModel()) {
     val enabled by vm.enabled.collectAsState()
     val url by vm.searxngUrl.collectAsState()
     var urlInput by remember(url) { mutableStateOf(url) }
+    val usingDefault = url == com.privateai.gallery.tools.CloudToolsConfig.DEFAULT_URL && !vm.hasCustomUrl()
 
     SettingsSection("Cloud tools") {
         Text(
-            "Off by default. When on, agents can reach the internet via a search endpoint you provide. Replies will no longer be fully on-device.",
+            "Off by default. When on, agents can reach the internet via a SearXNG search endpoint. Replies will no longer be fully on-device.",
             style = KnitTheme.typography.caption,
             color = KnitTheme.colors.smoke,
         )
@@ -1261,9 +1262,17 @@ private fun CloudToolsSection(vm: CloudToolsViewModel = hiltViewModel()) {
             },
             modifier = Modifier.fillMaxWidth(),
         )
+        Text(
+            if (usingDefault)
+                "Using a public default instance. It works out of the box, but your queries pass through a third party. For full privacy, paste your own self-hosted SearXNG URL."
+            else
+                "Using your endpoint. Clear the field and save to fall back to the public default.",
+            style = KnitTheme.typography.caption,
+            color = if (usingDefault) KnitTheme.colors.peach700 else KnitTheme.colors.smoke,
+        )
         KnitOutlinedButton(
             onClick = { vm.setSearxngUrl(urlInput) },
-            enabled = enabled && urlInput.trim() != url,
+            enabled = enabled && urlInput.trim().trimEnd('/') != url,
             label = "Save endpoint",
         )
     }

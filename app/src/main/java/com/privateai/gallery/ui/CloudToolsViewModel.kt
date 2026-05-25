@@ -16,4 +16,5 @@ class CloudToolsViewModel @Inject constructor(
 
     fun setEnabled(value: Boolean) = config.setEnabled(value)
     fun setSearxngUrl(value: String) = config.setSearxngUrl(value)
+    fun hasCustomUrl(): Boolean = !config.isUsingDefault()
 }
