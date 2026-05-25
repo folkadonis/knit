@@ -51,6 +51,7 @@ class ChatViewModelTest {
                 .add(StoredTurn(role, content))
         }
         override suspend fun allConversations() = emptyList<com.privateai.gallery.data.ConversationSummary>()
+        override fun observeConversations() = kotlinx.coroutines.flow.flowOf(emptyList<com.privateai.gallery.data.ConversationSummary>())
         override suspend fun mostRecentSession(agentId: String, contextKey: String) = null
         override suspend fun deleteSession(agentId: String, contextKey: String, sessionId: String) {
             turns.remove(Triple(agentId, contextKey, sessionId))

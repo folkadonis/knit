@@ -1,5 +1,7 @@
 package com.privateai.gallery.data
 
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -55,20 +57,28 @@ class RoomConversationStore @Inject constructor(
         db.conversations().touch(conv.conversationId, now)
     }
 
-    override suspend fun allConversations(): List<ConversationSummary> {
-        return db.conversations().all().map { conv ->
-            val turns = db.turns().forConversation(conv.conversationId)
-            val last = turns.lastOrNull { it.role == "assistant" } ?: turns.lastOrNull()
-            ConversationSummary(
-                agentId = conv.agentId,
-                contextKey = conv.contextKey,
-                sessionId = conv.sessionId,
-                title = conv.title,
-                updatedAt = conv.updatedAt,
-                turnCount = turns.size,
-                lastMessage = last?.content,
-            )
-        }
+    override suspend fun allConversations(): List<ConversationSummary> =
+        db.conversations().all().map { it.toSummary() }
+
+    override fun observeConversations(): Flow<List<ConversationSummary>> =
+        db.conversations().allFlow().map { list -> list.map { it.toSummary() } }
+
+    /** Aggregate the per-row turns for the list summary. Each emission of the
+     *  conversations flow does N+1 queries (one per row) — fine for our scale
+     *  (tens of conversations). Denormalize last_message / turn_count onto
+     *  the conversation row when the list grows. */
+    private suspend fun ConversationEntity.toSummary(): ConversationSummary {
+        val turns = db.turns().forConversation(conversationId)
+        val last = turns.lastOrNull { it.role == "assistant" } ?: turns.lastOrNull()
+        return ConversationSummary(
+            agentId = agentId,
+            contextKey = contextKey,
+            sessionId = sessionId,
+            title = title,
+            updatedAt = updatedAt,
+            turnCount = turns.size,
+            lastMessage = last?.content,
+        )
     }
 
     override suspend fun mostRecentSession(agentId: String, contextKey: String): ConversationSummary? {

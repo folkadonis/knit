@@ -223,8 +223,11 @@ class MainViewModel @Inject constructor(
         if (tab == MainTab.Chats) refreshChats()
     }
 
-    private val _chats = MutableStateFlow<List<ConversationSummary>>(emptyList())
-    val chats: StateFlow<List<ConversationSummary>> = _chats.asStateFlow()
+    /** Live, Room-backed chat list. Re-emits on every conversation table
+     *  insert/update/delete (including the touch inside ConversationStore.append),
+     *  so Home's briefing and the Chats tab stay current without manual refreshes. */
+    val chats: StateFlow<List<ConversationSummary>> = conversations.observeConversations()
+        .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, emptyList())
 
     /** Summary surfaced on the Home tab's briefing card. */
     data class Briefing(
@@ -234,7 +237,7 @@ class MainViewModel @Inject constructor(
         val mostRecentAgentName: String?,
     )
 
-    val briefing: StateFlow<Briefing> = _chats
+    val briefing: StateFlow<Briefing> = chats
         .map { list ->
             val mostRecent = list.firstOrNull()
             Briefing(
@@ -246,11 +249,9 @@ class MainViewModel @Inject constructor(
         }
         .stateIn(viewModelScope, kotlinx.coroutines.flow.SharingStarted.Eagerly, Briefing(0, 0, null, null))
 
-    fun refreshChats() {
-        viewModelScope.launch {
-            _chats.value = conversations.allConversations()
-        }
-    }
+    /** No-op now that chats is a live Flow. Kept so older call sites don't
+     *  need to be ripped out — they're harmless. */
+    fun refreshChats() = Unit
 
     /** Opens a specific session from the Chats tab. */
     fun openChat(summary: ConversationSummary) {

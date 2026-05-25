@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ConversationDao {
@@ -24,6 +25,12 @@ interface ConversationDao {
 
     @Query("SELECT * FROM conversations ORDER BY updated_at DESC")
     suspend fun all(): List<ConversationEntity>
+
+    /** Reactive variant — Room re-emits whenever any row in the conversations
+     *  table is inserted/updated/deleted. Every `append` flow goes through
+     *  conversations.touch(), so chats stay live without explicit refreshes. */
+    @Query("SELECT * FROM conversations ORDER BY updated_at DESC")
+    fun allFlow(): Flow<List<ConversationEntity>>
 
     @Query("DELETE FROM conversations WHERE agent_id = :agentId AND context_key = :contextKey AND session_id = :sessionId")
     suspend fun deleteSession(agentId: String, contextKey: String, sessionId: String)

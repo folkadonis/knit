@@ -1,5 +1,7 @@
 package com.privateai.gallery.data
 
+import kotlinx.coroutines.flow.Flow
+
 /** Persisted role/content pair for a single conversational turn. */
 data class StoredTurn(val role: String, val content: String)
 
@@ -39,6 +41,10 @@ interface ConversationStore {
 
     /** Returns every session summary, most-recently-updated first. */
     suspend fun allConversations(): List<ConversationSummary>
+
+    /** Reactive variant of [allConversations]: re-emits whenever any
+     *  conversation row changes (insert/update/delete). */
+    fun observeConversations(): Flow<List<ConversationSummary>>
 
     /** Returns the most-recently-touched session for an (agent, context), or
      *  null if there are no sessions yet. Used to "resume" when the user taps
