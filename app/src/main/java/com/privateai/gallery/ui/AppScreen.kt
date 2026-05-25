@@ -1117,11 +1117,13 @@ private fun SettingsScreen(
     mainViewModel: MainViewModel = hiltViewModel(),
     chatViewModel: ChatViewModel = hiltViewModel(),
     userDocViewModel: UserDocumentViewModel = hiltViewModel(),
+    cloudVm: CloudToolsViewModel = hiltViewModel(),
 ) {
     val wifiOnly by mainViewModel.wifiOnly.collectAsState()
     val library by userDocViewModel.library.collectAsState()
     val hasDocs = library.documents.isNotEmpty()
     val modelsBytes = remember(modelName) { mainViewModel.downloadedModelsTotalBytes() }
+    val cloudOn by cloudVm.enabled.collectAsState()
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
@@ -1151,7 +1153,14 @@ private fun SettingsScreen(
         SettingsSection("Privacy") {
             BulletLine("Chats are encrypted on disk (AES-256, Keystore-bound)")
             BulletLine("Imported documents are encrypted on disk too")
-            BulletLine("Replies are generated on this device — no network during chat")
+            if (cloudOn) {
+                BulletLine(
+                    "Replies are generated on this device. Cloud tools is on — when an agent calls web_search, the query goes to your SearXNG endpoint.",
+                    accent = KnitTheme.colors.peach700,
+                )
+            } else {
+                BulletLine("Replies are generated on this device — no network during chat")
+            }
             Spacer(Modifier.height(8.dp))
             KnitOutlinedButton(
                 onClick = { chatViewModel.clearAll() },
@@ -1305,13 +1314,13 @@ private fun SettingsSection(title: String, content: @Composable ColumnScope.() -
 }
 
 @Composable
-private fun BulletLine(text: String) {
+private fun BulletLine(text: String, accent: androidx.compose.ui.graphics.Color? = null) {
     Row(verticalAlignment = Alignment.Top) {
-        Text("•  ", style = KnitTheme.typography.body, color = KnitTheme.colors.brandAccent)
+        Text("•  ", style = KnitTheme.typography.body, color = accent ?: KnitTheme.colors.brandAccent)
         Text(
             text,
             style = KnitTheme.typography.body,
-            color = KnitTheme.colors.ink,
+            color = accent ?: KnitTheme.colors.ink,
             modifier = Modifier.weight(1f),
         )
     }
