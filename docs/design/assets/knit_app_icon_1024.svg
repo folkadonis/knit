@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <title>Knit app icon</title>
+  <desc>The Knit app icon: stitch lattice on a cream background</desc>
+
+  <rect width="1024" height="1024" fill="#FAF6F4" rx="224" ry="224"/>
+
+  <g transform="translate(262, 232)" stroke="#4A1942" stroke-width="42" stroke-linecap="round" fill="none">
+    <path d="M 50 100 L 125 200 L 200 100"/>
+    <path d="M 200 100 L 275 200 L 350 100"/>
+    <path d="M 350 100 L 425 200 L 500 100"/>
+    <path d="M 50 250 L 125 350 L 200 250"/>
+    <path d="M 200 250 L 275 350 L 350 250"/>
+    <path d="M 350 250 L 425 350 L 500 250"/>
+    <path d="M 50 400 L 125 500 L 200 400"/>
+    <path d="M 200 400 L 275 500 L 350 400" stroke="#D97757"/>
+    <path d="M 350 400 L 425 500 L 500 400"/>
+    <path d="M 50 550 L 125 650 L 200 550"/>
+    <path d="M 200 550 L 275 650 L 350 550"/>
+    <path d="M 350 550 L 425 650 L 500 550"/>
+  </g>
+</svg>

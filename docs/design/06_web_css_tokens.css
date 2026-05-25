@@ -1,0 +1,283 @@
+/* ============================================================================
+   Knit — CSS Design Tokens
+   For use on the marketing site, creator dashboard, and any web surface.
+   Drop into your root stylesheet.
+   ============================================================================ */
+
+:root {
+  /* ─── Plum (primary brand) ─────────────────────────────────────────────── */
+  --plum-50:  #F4E6F0;
+  --plum-200: #D9B8D2;
+  --plum-500: #8E3F80;
+  --plum-700: #6B2A60;
+  --plum-900: #4A1942;
+
+  /* ─── Peach (accent) ───────────────────────────────────────────────────── */
+  --peach-50:  #FBF1E8;
+  --peach-200: #F4D4BE;
+  --peach-500: #E8A87C;
+  --peach-700: #D97757;
+  --peach-900: #B85831;
+
+  /* ─── Neutrals (warm grays) ────────────────────────────────────────────── */
+  --ink:    #1F1A1D;
+  --smoke:  #5C5358;
+  --mist:   #B8AFB3;
+  --linen:  #EFEAEC;
+  --cream:  #FAF6F4;
+  --white:  #FFFFFF;
+
+  /* ─── Semantic ─────────────────────────────────────────────────────────── */
+  --success:    #6B8E5A;
+  --success-bg: #F0E8DD;
+  --warning:    #C28B2E;
+  --warning-bg: #F5E6D3;
+  --danger:     #A8463A;
+  --danger-bg:  #F4DDD8;
+  --info:       #3E6478;
+  --info-bg:    #DDE5E8;
+
+  /* ─── Role tokens ──────────────────────────────────────────────────────── */
+  --brand-primary:        var(--plum-900);
+  --brand-accent:         var(--peach-700);
+  --background-app:       var(--cream);
+  --background-surface:   var(--white);
+  --background-subtle:    var(--linen);
+  --text-primary:         var(--ink);
+  --text-secondary:       var(--smoke);
+  --text-disabled:        var(--mist);
+  --border-default:       var(--linen);
+  --border-emphasized:    var(--mist);
+  --border-focused:       var(--plum-900);
+
+  /* ─── Typography ───────────────────────────────────────────────────────── */
+  --font-display: 'Fraunces', Georgia, serif;
+  --font-ui:      'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-code:    'JetBrains Mono', Menlo, Consolas, monospace;
+
+  --weight-regular:  400;
+  --weight-medium:   500;
+  --weight-semibold: 600;
+
+  --size-display:  44px;
+  --size-h1:       28px;
+  --size-h2:       20px;
+  --size-h3:       16px;
+  --size-body:     15px;
+  --size-caption:  13px;
+  --size-overline: 11px;
+  --size-code:     13px;
+
+  --line-tight:   1.1;
+  --line-snug:    1.2;
+  --line-normal:  1.4;
+  --line-relaxed: 1.5;
+  --line-loose:   1.6;
+
+  --tracking-tighter: -1.5px;
+  --tracking-tight:   -0.5px;
+  --tracking-normal:  0;
+  --tracking-wide:    1.5px;
+  --tracking-wider:   2.5px;
+
+  /* ─── Spacing (4px scale) ──────────────────────────────────────────────── */
+  --space-1:  4px;
+  --space-2:  8px;
+  --space-3:  12px;
+  --space-4:  16px;
+  --space-5:  20px;
+  --space-6:  24px;
+  --space-8:  32px;
+  --space-10: 40px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-20: 80px;
+  --space-24: 96px;
+
+  /* ─── Radius ───────────────────────────────────────────────────────────── */
+  --radius-sm:     6px;
+  --radius-md:     10px;
+  --radius-lg:     14px;
+  --radius-xl:     16px;
+  --radius-2xl:    24px;
+  --radius-pill:   9999px;
+  --radius-circle: 50%;
+
+  /* ─── Borders ──────────────────────────────────────────────────────────── */
+  --border-hairline: 0.5px;
+  --border-thin:     1px;
+  --border-medium:   2px;
+
+  /* ─── Motion ───────────────────────────────────────────────────────────── */
+  --duration-fast:       150ms;
+  --duration-normal:     250ms;
+  --duration-slow:       350ms;
+  --duration-deliberate: 500ms;
+
+  --easing-standard:   cubic-bezier(0.4, 0.0, 0.2, 1);
+  --easing-decelerate: cubic-bezier(0.0, 0.0, 0.2, 1);
+  --easing-accelerate: cubic-bezier(0.4, 0.0, 1, 1);
+  --easing-gentle:     cubic-bezier(0.25, 0.1, 0.25, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink:    #EFEAEC;
+    --smoke:  #B8AFB3;
+    --mist:   #5C5358;
+    --linen:  #3A2D34;
+    --cream:  #1A0F18;
+    --white:  #2A1E26;
+
+    --plum-50:  #2A1923;
+    --plum-200: #4A1942;
+    --plum-700: #B07AA8;
+    --plum-900: #D9B8D2;
+
+    --peach-50:  #3A1F12;
+    --peach-200: #5C2F1C;
+    --peach-700: #E8A87C;
+    --peach-900: #F4D4BE;
+  }
+}
+
+/* ============================================================================
+   Base typography styles — drop these into your global stylesheet
+   ============================================================================ */
+
+html {
+  font-family: var(--font-ui);
+  font-size: var(--size-body);
+  line-height: var(--line-relaxed);
+  color: var(--text-primary);
+  background: var(--background-app);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.knit-display {
+  font-family: var(--font-display);
+  font-size: var(--size-display);
+  font-weight: var(--weight-medium);
+  line-height: var(--line-tight);
+  letter-spacing: var(--tracking-tighter);
+  color: var(--text-primary);
+}
+
+.knit-h1 {
+  font-size: var(--size-h1);
+  font-weight: var(--weight-medium);
+  line-height: var(--line-snug);
+  letter-spacing: var(--tracking-tight);
+}
+
+.knit-h2 {
+  font-size: var(--size-h2);
+  font-weight: var(--weight-medium);
+  line-height: var(--line-normal);
+}
+
+.knit-h3 {
+  font-size: var(--size-h3);
+  font-weight: var(--weight-medium);
+  line-height: var(--line-normal);
+}
+
+.knit-body {
+  font-size: var(--size-body);
+  font-weight: var(--weight-regular);
+  line-height: var(--line-relaxed);
+}
+
+.knit-caption {
+  font-size: var(--size-caption);
+  font-weight: var(--weight-regular);
+  color: var(--text-secondary);
+}
+
+.knit-overline {
+  font-size: var(--size-overline);
+  font-weight: var(--weight-medium);
+  text-transform: uppercase;
+  letter-spacing: var(--tracking-wide);
+  color: var(--text-secondary);
+}
+
+.knit-code {
+  font-family: var(--font-code);
+  font-size: var(--size-code);
+  font-weight: var(--weight-regular);
+}
+
+/* ============================================================================
+   Core component styles
+   ============================================================================ */
+
+.knit-button {
+  font-family: var(--font-ui);
+  font-size: var(--size-caption);
+  font-weight: var(--weight-medium);
+  padding: var(--space-3) var(--space-5);
+  border-radius: var(--radius-md);
+  border: var(--border-thin) solid transparent;
+  cursor: pointer;
+  transition: all var(--duration-fast) var(--easing-standard);
+}
+.knit-button.is-primary {
+  background: var(--brand-primary);
+  color: var(--cream);
+}
+.knit-button.is-primary:hover {
+  background: var(--plum-700);
+}
+.knit-button.is-secondary {
+  background: transparent;
+  color: var(--brand-primary);
+  border-color: var(--brand-primary);
+}
+.knit-button.is-secondary:hover {
+  background: var(--plum-50);
+}
+.knit-button.is-accent {
+  background: var(--brand-accent);
+  color: var(--cream);
+}
+
+.knit-input {
+  font-family: var(--font-ui);
+  font-size: var(--size-body);
+  padding: var(--space-3) 14px;
+  border: var(--border-thin) solid var(--border-emphasized);
+  border-radius: var(--radius-md);
+  background: var(--background-surface);
+  color: var(--text-primary);
+  transition: border-color var(--duration-fast) var(--easing-standard);
+}
+.knit-input:focus {
+  border-color: var(--border-focused);
+  border-width: var(--border-medium);
+  outline: none;
+}
+
+.knit-card {
+  background: var(--background-surface);
+  border: var(--border-hairline) solid var(--border-default);
+  border-radius: var(--radius-lg);
+  padding: var(--space-4);
+}
+
+.knit-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: var(--space-1) var(--space-3);
+  border-radius: var(--radius-pill);
+  font-size: var(--size-overline);
+  font-weight: var(--weight-medium);
+}
+.knit-badge.is-plum { background: var(--plum-50); color: var(--plum-900); }
+.knit-badge.is-peach { background: var(--peach-50); color: var(--peach-900); }
+.knit-badge.is-neutral { background: var(--linen); color: var(--smoke); }
+.knit-badge.is-info { background: var(--info-bg); color: var(--info); }
+.knit-badge.is-success { background: var(--success-bg); color: var(--success); }
+.knit-badge.is-warning { background: var(--warning-bg); color: var(--warning); }
+.knit-badge.is-danger { background: var(--danger-bg); color: var(--danger); }

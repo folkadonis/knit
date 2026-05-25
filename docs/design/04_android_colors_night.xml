@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Knit — Android dark mode color resources
+  Drop into: app/src/main/res/values-night/colors.xml
+-->
+<resources>
+
+    <!-- Dark mode neutrals -->
+    <color name="ink">#EFEAEC</color>
+    <color name="smoke">#B8AFB3</color>
+    <color name="mist">#5C5358</color>
+    <color name="linen">#3A2D34</color>
+    <color name="cream">#1A0F18</color>
+    <color name="surface_white">#2A1E26</color>
+
+    <!-- Plum stays plum, but maps to lighter tints on dark -->
+    <color name="plum_50">#2A1923</color>
+    <color name="plum_200">#4A1942</color>
+    <color name="plum_500">#8E3F80</color>
+    <color name="plum_700">#B07AA8</color>
+    <color name="plum_900">#D9B8D2</color>
+
+    <!-- Peach mostly stays but accent shifts to 500 on dark -->
+    <color name="peach_50">#3A1F12</color>
+    <color name="peach_200">#5C2F1C</color>
+    <color name="peach_500">#D97757</color>
+    <color name="peach_700">#E8A87C</color>
+    <color name="peach_900">#F4D4BE</color>
+
+    <!-- Semantic colors slightly desaturated for dark mode -->
+    <color name="success">#8AAA75</color>
+    <color name="success_bg">#2C2A1F</color>
+    <color name="warning">#D9A547</color>
+    <color name="warning_bg">#332817</color>
+    <color name="danger">#C56558</color>
+    <color name="danger_bg">#33201E</color>
+    <color name="info">#5D87A0</color>
+    <color name="info_bg">#1E2A34</color>
+
+    <!-- Semantic roles (auto-resolve in dark) -->
+    <color name="brand_primary">@color/plum_900</color>
+    <color name="brand_accent">@color/peach_700</color>
+    <color name="background_app">@color/cream</color>
+    <color name="background_surface">@color/surface_white</color>
+    <color name="background_subtle">@color/linen</color>
+    <color name="text_primary">@color/ink</color>
+    <color name="text_secondary">@color/smoke</color>
+    <color name="text_disabled">@color/mist</color>
+    <color name="border_default">@color/linen</color>
+    <color name="border_emphasized">@color/mist</color>
+    <color name="border_focused">@color/plum_900</color>
+
+    <color name="tool_call_bg">@color/peach_50</color>
+    <color name="tool_call_border">@color/peach_200</color>
+    <color name="tool_call_text">@color/peach_900</color>
+
+    <color name="user_bubble_bg">@color/plum_50</color>
+    <color name="user_bubble_text">@color/plum_900</color>
+    <color name="assistant_bubble_bg">@color/surface_white</color>
+    <color name="assistant_bubble_border">@color/linen</color>
+    <color name="assistant_bubble_text">@color/ink</color>
+
+</resources>

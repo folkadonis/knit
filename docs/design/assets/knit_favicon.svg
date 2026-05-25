@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32">
+  <title>Knit favicon</title>
+  <desc>Simplified Knit mark for small sizes</desc>
+
+  <rect width="32" height="32" fill="#FAF6F4" rx="6" ry="6"/>
+
+  <g stroke="#4A1942" stroke-width="2.5" stroke-linecap="round" fill="none">
+    <path d="M 6 10 L 11 16 L 16 10"/>
+    <path d="M 16 10 L 21 16 L 26 10"/>
+    <path d="M 6 19 L 11 25 L 16 19" stroke="#D97757"/>
+    <path d="M 16 19 L 21 25 L 26 19"/>
+  </g>
+</svg>
