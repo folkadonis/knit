@@ -23,14 +23,22 @@ import javax.inject.Singleton
 class KeyVault @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
-    private val prefs by lazy {
-        val master = MasterKey.Builder(context)
+    /**
+     * Android Keystore-backed master key. Same physical key is used to wrap
+     * the DB key (via EncryptedSharedPreferences below) and the on-disk
+     * encrypted user document (via EncryptedFile in UserDocumentStore).
+     */
+    val masterKey: MasterKey by lazy {
+        MasterKey.Builder(context)
             .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
             .build()
+    }
+
+    private val prefs by lazy {
         EncryptedSharedPreferences.create(
             context,
             PREFS_NAME,
-            master,
+            masterKey,
             EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
             EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
         )
