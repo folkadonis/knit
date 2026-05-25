@@ -225,7 +225,20 @@ class ChatViewModel @Inject constructor(
             lastOutput = output
 
             val call = ToolCallParser.parse(output)
-            if (call == null) return output
+            if (call == null) {
+                // If the model clearly tried to emit JSON but it didn't parse,
+                // give it one more shot inside the iteration cap rather than
+                // showing the broken JSON to the user as a "reply".
+                if (ToolCallParser.looksLikeBrokenToolCall(output) && iterations < MAX_TOOL_ITERATIONS) {
+                    turns += "assistant" to output
+                    turns += "user" to
+                        "That wasn't valid JSON. Reply with exactly ONE JSON object on its own, " +
+                        "shaped like {\"tool\":\"<name>\",\"args\":{...}}. Try again."
+                    iterations++
+                    continue
+                }
+                return output
+            }
 
             val result = ToolRegistry.dispatch(call.tool, call.args)
             turns += "assistant" to output
