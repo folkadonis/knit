@@ -16,6 +16,9 @@ interface ConversationDao {
     @Query("UPDATE conversations SET updated_at = :updatedAt WHERE conversationId = :conversationId")
     suspend fun touch(conversationId: String, updatedAt: Long)
 
+    @Query("SELECT * FROM conversations ORDER BY updated_at DESC")
+    suspend fun all(): List<ConversationEntity>
+
     @Query("DELETE FROM conversations")
     suspend fun deleteAll()
 }

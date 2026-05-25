@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.privateai.gallery.agent.AgentCatalog
 import com.privateai.gallery.agent.AgentSpec
+import com.privateai.gallery.data.ConversationStore
+import com.privateai.gallery.data.ConversationSummary
 import com.privateai.gallery.inference.InferenceBackend
 import com.privateai.gallery.inference.InferenceService
 import com.privateai.gallery.inference.LoadedModelState
@@ -31,18 +33,21 @@ import java.net.HttpURLConnection
 import java.net.URL
 import javax.inject.Inject
 
-/** Top-level application state driving the first-launch download/load/chat flow. */
+/** Which top-level tab is showing once a model is loaded. */
+enum class MainTab { Home, Chats, Settings }
+
+/** Top-level application state. Pre-load states have no bottom nav; post-load
+ *  states (Tab + Chatting) share the loaded model. Chatting is a drill-in,
+ *  not a tab — it temporarily replaces the tab strip. */
 sealed interface AppState {
     data object CheckingModel : AppState
     data class ChoosingModel(val models: List<ModelSpec>, val downloadedIds: Set<String>) : AppState
     data class Downloading(val percent: Int, val downloadedBytes: Long, val totalBytes: Long) : AppState
     data object LoadingModel : AppState
-    /** Model loaded; user is picking which agent (persona) to talk to. */
-    data class ChoosingAgent(val agents: List<AgentSpec>) : AppState
-    /** Model loaded and an agent is active; the chat screen is shown. */
+    /** Bottom-nav tab shell. The current tab decides what fills the body. */
+    data class Tab(val current: MainTab, val agents: List<AgentSpec>) : AppState
+    /** Drill-in chat for a single agent; no bottom nav. */
     data class Chatting(val agent: AgentSpec) : AppState
-    /** Settings / privacy dashboard. Closing returns to ChoosingAgent. */
-    data object Settings : AppState
     data class Error(val message: String) : AppState
 }
 
@@ -52,6 +57,7 @@ class MainViewModel @Inject constructor(
     private val backend: InferenceBackend,
     private val loadedModel: LoadedModelState,
     private val sideloaded: SideloadedModelStore,
+    private val conversations: ConversationStore,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<AppState>(AppState.CheckingModel)
@@ -78,6 +84,9 @@ class MainViewModel @Inject constructor(
     private fun availableModels(): List<ModelSpec> = catalogModels + sideloaded.models.value
 
     private val availableAgents: List<AgentSpec> = AgentCatalog.loadFromAssets(context)
+
+    /** Look up an agent by id, for the Chats list which only has agent ids. */
+    fun agentById(id: String): AgentSpec? = availableAgents.firstOrNull { it.agentId == id }
 
     // The currently selected model. Null until the user picks one (or a persisted
     // selection is restored on init).
@@ -178,23 +187,49 @@ class MainViewModel @Inject constructor(
         _state.value = AppState.Chatting(agent)
     }
 
-    /** Returns to the agent picker without unloading the model. Forgets the
-     *  persisted selection so the next launch shows the picker again rather
-     *  than auto-resuming. */
+    /** Returns to the Home tab without unloading the model. Forgets the
+     *  persisted selection so the next launch shows Home rather than auto-
+     *  resuming the same chat. */
     fun backToAgents() {
         prefs.edit().remove(KEY_SELECTED_AGENT).apply()
-        _state.value = AppState.ChoosingAgent(availableAgents)
+        _state.value = AppState.Tab(MainTab.Home, availableAgents)
     }
 
-    /** Opens the settings/privacy dashboard. */
+    /** Switches the active bottom-nav tab. Triggers a refresh of the chats
+     *  list when navigating into Chats so the list reflects whatever the
+     *  user did in chat since the last visit. */
+    fun selectTab(tab: MainTab) {
+        _state.value = AppState.Tab(tab, availableAgents)
+        if (tab == MainTab.Chats) refreshChats()
+    }
+
+    private val _chats = MutableStateFlow<List<ConversationSummary>>(emptyList())
+    val chats: StateFlow<List<ConversationSummary>> = _chats.asStateFlow()
+
+    fun refreshChats() {
+        viewModelScope.launch {
+            _chats.value = conversations.allConversations()
+        }
+    }
+
+    /** Opens the chat for an existing conversation (looked up by agent id). */
+    fun openChat(summary: ConversationSummary) {
+        val agent = agentById(summary.agentId) ?: return
+        prefs.edit().putString(KEY_SELECTED_AGENT, agent.agentId).apply()
+        _state.value = AppState.Chatting(agent)
+    }
+
+    /** Backwards-compat entry point used by older call sites: opens the
+     *  Settings tab if a model is loaded. */
     fun openSettings() {
-        _state.value = AppState.Settings
+        _state.value = AppState.Tab(MainTab.Settings, availableAgents)
     }
 
-    /** Closes settings — returns to the agent picker if a model is loaded, else the model picker. */
+    /** Backwards-compat: closes settings → returns to Home (or the model
+     *  picker if there's no loaded model). */
     fun closeSettings() {
         _state.value = if (modelSpec != null) {
-            AppState.ChoosingAgent(availableAgents)
+            AppState.Tab(MainTab.Home, availableAgents)
         } else {
             AppState.ChoosingModel(availableModels(), downloadedIds())
         }
@@ -403,7 +438,7 @@ class MainViewModel @Inject constructor(
             _state.value = if (savedAgent != null) {
                 AppState.Chatting(savedAgent)
             } else {
-                AppState.ChoosingAgent(availableAgents)
+                AppState.Tab(MainTab.Home, availableAgents)
             }
             // The model is now loaded in-process. Start the foreground service exactly
             // once to keep this process (and the model) alive across backgrounding.

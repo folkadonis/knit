@@ -41,6 +41,7 @@ class ChatViewModelTest {
         override suspend fun append(agentId: String, contextKey: String, role: String, content: String) {
             turns.getOrPut(agentId to contextKey) { mutableListOf() }.add(StoredTurn(role, content))
         }
+        override suspend fun allConversations() = emptyList<com.privateai.gallery.data.ConversationSummary>()
         override suspend fun clearAll() { turns.clear() }
     }
 

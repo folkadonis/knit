@@ -40,6 +40,20 @@ class RoomConversationStore @Inject constructor(
         db.conversations().touch(conv.conversationId, now)
     }
 
+    override suspend fun allConversations(): List<ConversationSummary> {
+        return db.conversations().all().map { conv ->
+            val turns = db.turns().forConversation(conv.conversationId)
+            val last = turns.lastOrNull { it.role == "assistant" } ?: turns.lastOrNull()
+            ConversationSummary(
+                agentId = conv.agentId,
+                contextKey = conv.contextKey,
+                updatedAt = conv.updatedAt,
+                turnCount = turns.size,
+                lastMessage = last?.content,
+            )
+        }
+    }
+
     override suspend fun clearAll() {
         // Cascading FK on turns drops them with the conversation.
         db.conversations().deleteAll()

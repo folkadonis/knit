@@ -31,6 +31,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -53,6 +54,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.privateai.gallery.agent.AgentSpec
+import com.privateai.gallery.data.ConversationSummary
 import com.privateai.gallery.ui.chat.ChatScreen
 import com.privateai.gallery.ui.chat.ChatViewModel
 
@@ -83,57 +85,12 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
             }
         }
 
-        is AppState.ChoosingAgent -> {
-            val chatViewModel: ChatViewModel = hiltViewModel()
-            Column(
-                modifier = Modifier.fillMaxSize().padding(horizontal = 20.dp, vertical = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Row(verticalAlignment = Alignment.Top, modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            "PICK AN AGENT",
-                            style = KnitTheme.typography.overline,
-                            color = KnitTheme.colors.smoke,
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Choose an agent",
-                            style = KnitTheme.typography.h1,
-                            color = KnitTheme.colors.ink,
-                        )
-                        Text(
-                            viewModel.currentModelName ?: "",
-                            style = KnitTheme.typography.caption,
-                            color = KnitTheme.colors.smoke,
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.End) {
-                        TextButton(onClick = { viewModel.openSettings() }) {
-                            Text("Settings", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
-                        }
-                        TextButton(onClick = {
-                            chatViewModel.clearAll()
-                            viewModel.switchModel()
-                        }) {
-                            Text("Switch model", color = KnitTheme.colors.smoke, style = KnitTheme.typography.caption)
-                        }
-                    }
-                }
-                Spacer(Modifier.height(4.dp))
-                s.agents.forEach { agent -> AgentCard(agent, onClick = { viewModel.selectAgent(agent) }) }
-            }
-        }
+        is AppState.Tab -> TabShell(state = s, viewModel = viewModel)
 
         is AppState.Chatting -> ChattingScreen(
             agent = s.agent,
             modelName = viewModel.currentModelName,
             onBackToAgents = { viewModel.backToAgents() },
-        )
-
-        is AppState.Settings -> SettingsScreen(
-            modelName = viewModel.currentModelName,
-            onClose = { viewModel.closeSettings() },
         )
 
         is AppState.Error -> Centered {
@@ -170,6 +127,251 @@ private fun LoadingBlock(label: String) {
     ) {
         CircularProgressIndicator()
         Text(label, style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+/**
+ * Bottom-nav shell. Renders the current tab's body above a [BottomNavBar]
+ * that lets the user move between Home / Chats / Settings. Tabs cross-fade
+ * for a soft transition.
+ */
+@Composable
+private fun TabShell(state: AppState.Tab, viewModel: MainViewModel) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.animation.Crossfade(
+            targetState = state.current,
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            label = "tab-crossfade",
+        ) { tab ->
+            when (tab) {
+                MainTab.Home -> HomeTab(
+                    agents = state.agents,
+                    modelName = viewModel.currentModelName,
+                    onAgentClick = { viewModel.selectAgent(it) },
+                    onSwitchModel = { viewModel.switchModel() },
+                )
+                MainTab.Chats -> ChatsTab(viewModel = viewModel)
+                MainTab.Settings -> SettingsScreen(
+                    modelName = viewModel.currentModelName,
+                    onClose = null, // No close — tab is its own surface
+                )
+            }
+        }
+        BottomNavBar(
+            current = state.current,
+            onSelect = { viewModel.selectTab(it) },
+        )
+    }
+}
+
+@Composable
+private fun BottomNavBar(current: MainTab, onSelect: (MainTab) -> Unit) {
+    Surface(
+        color = KnitTheme.colors.surfaceWhite,
+        border = BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+        ) {
+            BottomNavItem("Home", current == MainTab.Home) { onSelect(MainTab.Home) }
+            BottomNavItem("Chats", current == MainTab.Chats) { onSelect(MainTab.Chats) }
+            BottomNavItem("Settings", current == MainTab.Settings) { onSelect(MainTab.Settings) }
+        }
+    }
+}
+
+@Composable
+private fun BottomNavItem(label: String, selected: Boolean, onClick: () -> Unit) {
+    val color = if (selected) KnitTheme.colors.brandPrimary else KnitTheme.colors.smoke
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .clickable(onClick = onClick)
+            .padding(horizontal = 24.dp, vertical = 6.dp),
+    ) {
+        Text(
+            label,
+            style = KnitTheme.typography.caption.copy(
+                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Medium
+                else androidx.compose.ui.text.font.FontWeight.Normal,
+            ),
+            color = color,
+        )
+    }
+}
+
+/**
+ * Home tab: greeting overline + title, currently-loaded model card, then the
+ * agent gallery. Replaces the previous "ChoosingAgent" screen.
+ */
+@Composable
+private fun HomeTab(
+    agents: List<AgentSpec>,
+    modelName: String?,
+    onAgentClick: (AgentSpec) -> Unit,
+    onSwitchModel: () -> Unit,
+) {
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text(
+            "WOVEN IN",
+            style = KnitTheme.typography.overline,
+            color = KnitTheme.colors.smoke,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            "What needs you today?",
+            style = KnitTheme.typography.h1,
+            color = KnitTheme.colors.ink,
+        )
+
+        Spacer(Modifier.height(8.dp))
+
+        // On-this-device model card (Plum 50 surface per spec).
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(KnitTheme.radius.lg),
+            colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.plum50),
+            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+            border = BorderStroke(0.dp, KnitTheme.colors.plum50),
+        ) {
+            Row(
+                modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Peach dot — live agent indicator per spec.
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(androidx.compose.foundation.shape.CircleShape)
+                        .background(KnitTheme.colors.brandAccent),
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        "ON THIS DEVICE",
+                        style = KnitTheme.typography.overline,
+                        color = KnitTheme.colors.plum700,
+                    )
+                    Text(
+                        modelName ?: "no model loaded",
+                        style = KnitTheme.typography.h3,
+                        color = KnitTheme.colors.plum900,
+                    )
+                }
+                TextButton(onClick = onSwitchModel) {
+                    Text(
+                        "Switch",
+                        color = KnitTheme.colors.plum900,
+                        style = KnitTheme.typography.caption,
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            "YOUR AGENTS",
+            style = KnitTheme.typography.overline,
+            color = KnitTheme.colors.smoke,
+        )
+        agents.forEach { agent -> AgentCard(agent, onClick = { onAgentClick(agent) }) }
+    }
+}
+
+/**
+ * Chats tab: list every persisted conversation, most-recent first. Each row
+ * shows the agent + a snippet from the last assistant turn. Tap to open the
+ * chat. Empty state nudges towards Home if nothing's been chatted yet.
+ */
+@Composable
+private fun ChatsTab(viewModel: MainViewModel) {
+    val chats by viewModel.chats.collectAsState()
+    LaunchedEffect(Unit) { viewModel.refreshChats() }
+    Column(
+        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        Text("CONVERSATIONS", style = KnitTheme.typography.overline, color = KnitTheme.colors.smoke)
+        Spacer(Modifier.height(4.dp))
+        Text("Chats", style = KnitTheme.typography.h1, color = KnitTheme.colors.ink)
+
+        if (chats.isEmpty()) {
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "Nothing yet. Pick an agent from Home and say hi.",
+                style = KnitTheme.typography.body,
+                color = KnitTheme.colors.smoke,
+            )
+        } else {
+            chats.forEach { summary ->
+                val agent = viewModel.agentById(summary.agentId)
+                if (agent != null) {
+                    ChatRow(
+                        agent = agent,
+                        summary = summary,
+                        onClick = { viewModel.openChat(summary) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChatRow(
+    agent: AgentSpec,
+    summary: ConversationSummary,
+    onClick: () -> Unit,
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        shape = RoundedCornerShape(KnitTheme.radius.lg),
+        colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.surfaceWhite),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+        border = BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+    ) {
+        Row(
+            modifier = Modifier.padding(14.dp).fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(KnitTheme.colors.plum50),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(
+                    agent.icon,
+                    style = KnitTheme.typography.h3,
+                    color = KnitTheme.colors.plum900,
+                )
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    agent.name,
+                    style = KnitTheme.typography.h3,
+                    color = KnitTheme.colors.ink,
+                )
+                Text(
+                    summary.lastMessage?.take(80)?.replace("\n", " ") ?: "no messages yet",
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.smoke,
+                    maxLines = 1,
+                )
+            }
+            Text(
+                "${summary.turnCount}",
+                style = KnitTheme.typography.caption,
+                color = KnitTheme.colors.smoke,
+            )
+        }
     }
 }
 
@@ -611,7 +813,7 @@ private fun DocChip(
 @Composable
 private fun SettingsScreen(
     modelName: String?,
-    onClose: () -> Unit,
+    onClose: (() -> Unit)?,
     mainViewModel: MainViewModel = hiltViewModel(),
     chatViewModel: ChatViewModel = hiltViewModel(),
     userDocViewModel: UserDocumentViewModel = hiltViewModel(),
@@ -639,8 +841,10 @@ private fun SettingsScreen(
                     color = KnitTheme.colors.ink,
                 )
             }
-            TextButton(onClick = onClose) {
-                Text("Done", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
+            if (onClose != null) {
+                TextButton(onClick = onClose) {
+                    Text("Done", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
+                }
             }
         }
 
