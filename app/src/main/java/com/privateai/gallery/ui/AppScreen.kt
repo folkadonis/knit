@@ -91,8 +91,10 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
 
         is AppState.Chatting -> ChattingScreen(
             agent = s.agent,
+            sessionId = s.sessionId,
             modelName = viewModel.currentModelName,
             onBackToAgents = { viewModel.backToAgents() },
+            onNewChat = { viewModel.startNewSession() },
         )
 
         is AppState.Error -> Centered {
@@ -413,14 +415,25 @@ private fun ChatRow(
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Title takes the headline if set, else the agent name.
                     Text(
-                        agent.name,
+                        summary.title ?: agent.name,
                         style = KnitTheme.typography.h3,
                         color = KnitTheme.colors.ink,
+                        maxLines = 1,
                         modifier = Modifier.weight(1f),
                     )
                     Text(
                         relativeTime(summary.updatedAt),
+                        style = KnitTheme.typography.caption,
+                        color = KnitTheme.colors.smoke,
+                    )
+                }
+                // Show the agent name as subtitle when a title hijacked the
+                // headline — so the user can still tell which agent it was.
+                if (summary.title != null) {
+                    Text(
+                        agent.name,
                         style = KnitTheme.typography.caption,
                         color = KnitTheme.colors.smoke,
                     )
@@ -496,20 +509,29 @@ private fun AgentCard(agent: AgentSpec, onClick: () -> Unit) {
 @Composable
 private fun ChattingScreen(
     agent: AgentSpec,
+    sessionId: String,
     modelName: String?,
     onBackToAgents: () -> Unit,
+    onNewChat: () -> Unit,
+    mainViewModel: MainViewModel = hiltViewModel(),
 ) {
     val chatViewModel: ChatViewModel = hiltViewModel()
+    val chatUi by chatViewModel.uiState.collectAsState()
     // For the BYO doc agent, each imported document is its own conversation
-    // thread. For every other agent the context is empty and they get a single
-    // thread per agent (existing behaviour).
+    // pool (per-session within each doc). Other agents get a single
+    // contextKey ("") with one session-per-thread.
     val context: String = if (agent.agentId == "my-doc") {
         val userDocViewModel: UserDocumentViewModel = hiltViewModel()
         val library by userDocViewModel.library.collectAsState()
         library.activeId ?: ""
     } else ""
-    LaunchedEffect(agent.agentId, context) {
-        chatViewModel.setAgent(agent.agentId, agent.systemPrompt, agent.usesTools, context)
+    // Resolve the session: empty sessionId from selectAgent → resume the most
+    // recent session for this (agent, context), or start fresh.
+    LaunchedEffect(agent.agentId, context, sessionId) {
+        val resolved = if (sessionId.isEmpty()) {
+            mainViewModel.resumeSessionId(agent.agentId, context)
+        } else sessionId
+        chatViewModel.setAgent(agent.agentId, agent.systemPrompt, agent.usesTools, context, resolved)
     }
     Column(modifier = Modifier.fillMaxSize()) {
         // Top bar — hairline under it separates from chat per spec.
@@ -534,15 +556,26 @@ private fun ChattingScreen(
             }
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
-                Text(agent.name, style = KnitTheme.typography.h3, color = KnitTheme.colors.ink)
+                // Title (when the session has one) reads as the headline;
+                // agent name falls to the subtitle. Untitled sessions show the
+                // agent name in the headline as before.
+                val headline = chatUi.title ?: agent.name
+                Text(headline, style = KnitTheme.typography.h3, color = KnitTheme.colors.ink, maxLines = 1)
                 Text(
-                    modelName ?: "",
+                    listOfNotNull(
+                        if (chatUi.title != null) agent.name else null,
+                        modelName,
+                    ).joinToString(" · "),
                     style = KnitTheme.typography.caption,
                     color = KnitTheme.colors.smoke,
+                    maxLines = 1,
                 )
             }
+            TextButton(onClick = onNewChat) {
+                Text("New", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
+            }
             TextButton(onClick = onBackToAgents) {
-                Text("Agents", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
+                Text("Agents", color = KnitTheme.colors.smoke, style = KnitTheme.typography.caption)
             }
         }
         HorizontalDivider(color = KnitTheme.colors.borderDefault, thickness = 0.5.dp)

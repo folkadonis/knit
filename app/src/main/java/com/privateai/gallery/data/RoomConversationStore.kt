@@ -9,22 +9,37 @@ class RoomConversationStore @Inject constructor(
     private val db: AppDatabase,
 ) : ConversationStore {
 
-    override suspend fun load(agentId: String, contextKey: String): List<StoredTurn> {
-        val conv = db.conversations().firstForAgent(agentId, contextKey) ?: return emptyList()
+    override suspend fun load(agentId: String, contextKey: String, sessionId: String): List<StoredTurn> {
+        val conv = db.conversations().firstForSession(agentId, contextKey, sessionId) ?: return emptyList()
         return db.turns().forConversation(conv.conversationId)
             .map { StoredTurn(role = it.role, content = it.content) }
     }
 
-    override suspend fun append(agentId: String, contextKey: String, role: String, content: String) {
+    override suspend fun append(
+        agentId: String,
+        contextKey: String,
+        sessionId: String,
+        role: String,
+        content: String,
+        title: String?,
+    ) {
         val now = System.currentTimeMillis()
-        val conv = db.conversations().firstForAgent(agentId, contextKey)
+        val conv = db.conversations().firstForSession(agentId, contextKey, sessionId)
             ?: ConversationEntity(
                 conversationId = UUID.randomUUID().toString(),
                 agentId = agentId,
                 contextKey = contextKey,
+                sessionId = sessionId,
+                title = title,
                 createdAt = now,
                 updatedAt = now,
             ).also { db.conversations().upsert(it) }
+
+        // Backfill the title if this conversation was created title-less and
+        // the caller now has one to set.
+        if (title != null && conv.title.isNullOrBlank()) {
+            db.conversations().setTitle(conv.conversationId, title)
+        }
 
         val existingCount = db.turns().forConversation(conv.conversationId).size
         db.turns().upsert(
@@ -47,6 +62,8 @@ class RoomConversationStore @Inject constructor(
             ConversationSummary(
                 agentId = conv.agentId,
                 contextKey = conv.contextKey,
+                sessionId = conv.sessionId,
+                title = conv.title,
                 updatedAt = conv.updatedAt,
                 turnCount = turns.size,
                 lastMessage = last?.content,
@@ -54,9 +71,23 @@ class RoomConversationStore @Inject constructor(
         }
     }
 
-    override suspend fun deleteConversation(agentId: String, contextKey: String) {
-        // Cascading FK on turns drops them with the conversation.
-        db.conversations().deleteByAgent(agentId, contextKey)
+    override suspend fun mostRecentSession(agentId: String, contextKey: String): ConversationSummary? {
+        val conv = db.conversations().mostRecentForAgent(agentId, contextKey) ?: return null
+        val turns = db.turns().forConversation(conv.conversationId)
+        val last = turns.lastOrNull { it.role == "assistant" } ?: turns.lastOrNull()
+        return ConversationSummary(
+            agentId = conv.agentId,
+            contextKey = conv.contextKey,
+            sessionId = conv.sessionId,
+            title = conv.title,
+            updatedAt = conv.updatedAt,
+            turnCount = turns.size,
+            lastMessage = last?.content,
+        )
+    }
+
+    override suspend fun deleteSession(agentId: String, contextKey: String, sessionId: String) {
+        db.conversations().deleteSession(agentId, contextKey, sessionId)
     }
 
     override suspend fun clearAll() {

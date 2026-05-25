@@ -46,8 +46,9 @@ sealed interface AppState {
     data object LoadingModel : AppState
     /** Bottom-nav tab shell. The current tab decides what fills the body. */
     data class Tab(val current: MainTab, val agents: List<AgentSpec>) : AppState
-    /** Drill-in chat for a single agent; no bottom nav. */
-    data class Chatting(val agent: AgentSpec) : AppState
+    /** Drill-in chat for a single agent + a specific session. No bottom nav.
+     *  [sessionId] of "" means "resume the most recent / default session". */
+    data class Chatting(val agent: AgentSpec, val sessionId: String = "") : AppState
     data class Error(val message: String) : AppState
 }
 
@@ -87,6 +88,14 @@ class MainViewModel @Inject constructor(
 
     /** Look up an agent by id, for the Chats list which only has agent ids. */
     fun agentById(id: String): AgentSpec? = availableAgents.firstOrNull { it.agentId == id }
+
+    /**
+     * Resolves which session to open for an (agent, context). If a prior
+     * session exists, returns its id so the chat resumes; otherwise returns
+     * an empty string which the chat layer treats as "fresh session".
+     */
+    suspend fun resumeSessionId(agentId: String, contextKey: String): String =
+        conversations.mostRecentSession(agentId, contextKey)?.sessionId ?: ""
 
     // The currently selected model. Null until the user picks one (or a persisted
     // selection is restored on init).
@@ -180,11 +189,17 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** Activates an agent and shows the chat screen. Persists the selection
-     *  so a later launch can auto-resume straight to this chat. */
+    /** Activates an agent and opens its most recent session (or an empty one).
+     *  Persists the selection so a later launch auto-resumes here. */
     fun selectAgent(agent: AgentSpec) {
         prefs.edit().putString(KEY_SELECTED_AGENT, agent.agentId).apply()
-        _state.value = AppState.Chatting(agent)
+        _state.value = AppState.Chatting(agent, sessionId = "")
+    }
+
+    /** Starts a fresh session within the currently active chat. */
+    fun startNewSession() {
+        val current = _state.value as? AppState.Chatting ?: return
+        _state.value = current.copy(sessionId = java.util.UUID.randomUUID().toString())
     }
 
     /** Returns to the Home tab without unloading the model. Forgets the
@@ -212,17 +227,17 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** Opens the chat for an existing conversation (looked up by agent id). */
+    /** Opens a specific session from the Chats tab. */
     fun openChat(summary: ConversationSummary) {
         val agent = agentById(summary.agentId) ?: return
         prefs.edit().putString(KEY_SELECTED_AGENT, agent.agentId).apply()
-        _state.value = AppState.Chatting(agent)
+        _state.value = AppState.Chatting(agent, sessionId = summary.sessionId)
     }
 
-    /** Deletes one conversation thread and refreshes the chats list. */
+    /** Deletes one session thread and refreshes the chats list. */
     fun deleteConversation(summary: ConversationSummary) {
         viewModelScope.launch {
-            conversations.deleteConversation(summary.agentId, summary.contextKey)
+            conversations.deleteSession(summary.agentId, summary.contextKey, summary.sessionId)
             refreshChats()
         }
     }

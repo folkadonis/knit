@@ -18,19 +18,24 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class ChatMessage(val role: String, val content: String)
-data class ChatUiState(val messages: List<ChatMessage> = emptyList(), val generating: Boolean = false)
+
+/** A scoping triple identifying one chat session. */
+internal data class SessionKey(val agentId: String, val contextKey: String, val sessionId: String)
+
+data class ChatUiState(
+    val messages: List<ChatMessage> = emptyList(),
+    val generating: Boolean = false,
+    /** Auto-generated title from the first user message; null until set. */
+    val title: String? = null,
+)
 
 /**
- * Per-agent conversation. Histories are kept in memory for fast switching and
- * persisted via [ConversationStore] so they survive process death.
+ * Per-session conversation state.
  *
- * Write strategy: the user turn is persisted immediately; the assistant turn is
- * persisted once on completion (no per-token writes). If the process dies
- * mid-generation the user message is preserved and the in-flight reply is lost.
- *
- * Tool-using agents go through an iterated generate→tool→generate loop; the
- * tool calls themselves are not shown in the UI (would be jarring JSON), only
- * the natural-language final reply. Non-tool agents stay on the streaming path.
+ * Sessions are keyed by (agentId, contextKey, sessionId). The first send into
+ * an empty session auto-titles it from the user's text (first ~40 chars). The
+ * UI is cleared at the *start* of [setAgent] so switching agents never
+ * flashes the previous thread's messages on screen.
  */
 @HiltViewModel
 class ChatViewModel @Inject constructor(
@@ -40,10 +45,9 @@ class ChatViewModel @Inject constructor(
     private val loadedModel: LoadedModelState,
 ) : ViewModel() {
 
-    /** Composite cache key: (agentId, contextKey). */
-    private val histories = mutableMapOf<Pair<String, String>, MutableList<ChatMessage>>()
-    private var currentAgentId: String? = null
-    private var currentContextKey: String = ""
+    private val histories = mutableMapOf<SessionKey, MutableList<ChatMessage>>()
+    private val titles = mutableMapOf<SessionKey, String?>()
+    private var current: SessionKey? = null
     private var currentSystemPrompt: String = "You are a helpful assistant."
     private var currentUsesTools: Boolean = false
 
@@ -51,75 +55,85 @@ class ChatViewModel @Inject constructor(
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
 
     /**
-     * Activates an (agent, context) conversation. Most agents leave [context]
-     * empty and get a single thread; the BYO document agent passes its active
-     * document id so each doc has its own thread.
-     *
-     * Restores prior history from the in-memory cache (fast path on
-     * session-internal switches) or from the store (cold path). Suspending so
-     * the caller (a Compose [LaunchedEffect]) awaits the load before the user
-     * can interact, preventing a race where [send] would clobber the
-     * still-loading history.
+     * Activates an (agent, context, session) conversation. Suspends so the
+     * caller (a Compose LaunchedEffect) awaits the load before the user can
+     * interact. The UI is cleared *immediately* before the suspend point so
+     * the previous agent's messages never linger on screen.
      */
     suspend fun setAgent(
         agentId: String,
         systemPrompt: String,
         usesTools: Boolean = false,
         context: String = "",
+        sessionId: String = "",
     ) {
-        currentAgentId = agentId
-        currentContextKey = context
+        val key = SessionKey(agentId, context, sessionId)
+        current = key
         currentSystemPrompt = systemPrompt
         currentUsesTools = usesTools
-        val key = agentId to context
+
+        // Clear UI synchronously before any I/O so old messages never flash.
+        _uiState.value = ChatUiState(messages = emptyList(), title = titles[key])
+
         if (histories[key] == null) {
-            val loaded = store.load(agentId, context).map { ChatMessage(it.role, it.content) }
+            val loaded = store.load(agentId, context, sessionId).map { ChatMessage(it.role, it.content) }
             histories[key] = loaded.toMutableList()
         }
-        _uiState.value = ChatUiState(messages = histories[key]!!.toList())
+        // Only push if this is still the active session (user may have
+        // tapped elsewhere during the load).
+        if (current == key) {
+            _uiState.value = ChatUiState(messages = histories[key]!!.toList(), title = titles[key])
+        }
     }
 
-    /**
-     * Clears all in-memory histories AND the persisted store. Called when the
-     * user switches models — a different model would produce inconsistent
-     * continuations of the same conversation.
-     */
+    /** Clears all in-memory caches AND the persisted store. Called on model switch. */
     fun clearAll() {
         histories.clear()
-        currentAgentId = null
-        currentContextKey = ""
+        titles.clear()
+        current = null
         _uiState.value = ChatUiState()
         viewModelScope.launch { store.clearAll() }
     }
 
     fun send(text: String) {
-        val agentId = currentAgentId ?: return
-        val contextKey = currentContextKey
+        val key = current ?: return
         val baseSystemPrompt = currentSystemPrompt
         val usesTools = currentUsesTools
-        val key = agentId to contextKey
         val history = histories.getOrPut(key) { mutableListOf() }
 
-        // Rolling window: only the most recent turns are re-fed to the model so the
-        // prompt stays within the context/batch limits.
+        // Auto-title from the first user message if this session is still untitled.
+        val isFirstMessage = history.isEmpty()
+        val newTitle = if (isFirstMessage && titles[key].isNullOrBlank()) deriveTitle(text) else null
+
+        // Rolling window: only the most recent turns are re-fed to the model.
         val priorTurns = history.map { it.role to it.content }.takeLast(MAX_HISTORY_TURNS)
 
         history += ChatMessage("user", text)
-        _uiState.value = ChatUiState(messages = history.toList(), generating = true)
+        if (newTitle != null) titles[key] = newTitle
+        _uiState.value = ChatUiState(
+            messages = history.toList(),
+            generating = true,
+            title = titles[key],
+        )
 
         viewModelScope.launch {
-            store.append(agentId, contextKey, "user", text)
+            store.append(
+                agentId = key.agentId,
+                contextKey = key.contextKey,
+                sessionId = key.sessionId,
+                role = "user",
+                content = text,
+                title = newTitle,
+            )
 
-            val systemForThisTurn = knowledge.augment(agentId, baseSystemPrompt, text)
-            // Pick the chat template for whatever model is currently loaded.
-            // Resolved per-turn so a mid-session model switch is picked up.
+            val systemForThisTurn = knowledge.augment(key.agentId, baseSystemPrompt, text)
             val template = ChatTemplates.forFamily(loadedModel.family)
             history += ChatMessage("assistant", "")
             val assistantIndex = history.size - 1
 
             val updateLive: (String) -> Unit = { partial ->
                 history[assistantIndex] = ChatMessage("assistant", partial)
-                if (currentAgentId == agentId && currentContextKey == contextKey) {
+                if (current == key) {
                     _uiState.update { it.copy(messages = history.toList()) }
                 }
             }
@@ -132,22 +146,33 @@ class ChatViewModel @Inject constructor(
                     generateOnce(template.build(systemForThisTurn, turns), template.stopMarkers, updateLive)
                 }
             } finally {
-                if (currentAgentId == agentId && currentContextKey == contextKey) {
+                if (current == key) {
                     _uiState.update { it.copy(generating = false) }
                 }
             }
 
             if (finalText.isNotEmpty()) {
-                store.append(agentId, contextKey, "assistant", finalText)
+                store.append(
+                    agentId = key.agentId,
+                    contextKey = key.contextKey,
+                    sessionId = key.sessionId,
+                    role = "assistant",
+                    content = finalText,
+                )
             }
         }
     }
 
+    private fun deriveTitle(firstMessage: String): String {
+        val trimmed = firstMessage.trim().replace(Regex("\\s+"), " ")
+        return if (trimmed.length <= MAX_TITLE_CHARS) trimmed
+        else trimmed.substring(0, MAX_TITLE_CHARS).trimEnd() + "…"
+    }
+
     /**
-     * Streams generation into [updateLive]. If the model opens its reply with a
-     * `{` it is probably emitting a tool-call JSON — we suppress UI updates so
-     * the user never sees raw JSON flash on screen. Returns the full final text
-     * either way so the caller can inspect it for a tool call.
+     * Streams generation into [updateLive]. If the model opens its reply with
+     * a `{` it is probably emitting a tool-call JSON — we suppress UI updates
+     * so the user never sees raw JSON flash on screen.
      */
     private suspend fun generateOnce(
         prompt: String,
@@ -164,7 +189,7 @@ class ChatViewModel @Inject constructor(
                 if (trimmed.isNotEmpty()) {
                     suppressLive = trimmed[0] == '{' || trimmed.startsWith("```")
                     decided = true
-                    if (suppressLive) updateLive("") // wipe any partial garbage already shown
+                    if (suppressLive) updateLive("")
                 }
             }
             if (!suppressLive) updateLive(sb.toString())
@@ -172,12 +197,6 @@ class ChatViewModel @Inject constructor(
         return sb.toString()
     }
 
-    /**
-     * Iterated tool loop. Generates, parses the model's reply for a tool call,
-     * runs it locally, feeds the result back as a synthetic `user` turn, and
-     * repeats. Bails out with whatever the model said last if no tool call
-     * appears or the iteration cap is reached.
-     */
     private suspend fun runToolLoop(
         template: com.privateai.gallery.inference.ChatTemplate,
         systemPrompt: String,
@@ -194,21 +213,13 @@ class ChatViewModel @Inject constructor(
             lastOutput = output
 
             val call = ToolCallParser.parse(output)
-            if (call == null) {
-                // Final natural-language reply (already streamed to UI by generateOnce).
-                return output
-            }
+            if (call == null) return output
 
-            // Execute the tool locally and feed the result back as a user turn.
-            // Using the user role (instead of a "tool" role) keeps the prompt
-            // shape consistent with what the model was trained on.
             val result = ToolRegistry.dispatch(call.tool, call.args)
             turns += "assistant" to output
             turns += "user" to "Tool result for ${call.tool}: $result. Now reply to the user in plain language."
             iterations++
         }
-        // Loop cap hit: surface whatever the model produced last so the user
-        // sees something rather than silence.
         val fallback = "(stopped after $MAX_TOOL_ITERATIONS tool calls)\n\n$lastOutput"
         updateLive(fallback)
         return fallback
@@ -217,5 +228,6 @@ class ChatViewModel @Inject constructor(
     private companion object {
         const val MAX_HISTORY_TURNS = 6
         const val MAX_TOOL_ITERATIONS = 3
+        const val MAX_TITLE_CHARS = 40
     }
 }

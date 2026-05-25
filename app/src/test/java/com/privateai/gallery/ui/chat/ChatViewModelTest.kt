@@ -35,15 +35,25 @@ class ChatViewModelTest {
 
     /** In-memory ConversationStore for tests. Mirrors RoomConversationStore semantics. */
     private class FakeStore : ConversationStore {
-        val turns = mutableMapOf<Pair<String, String>, MutableList<StoredTurn>>()
-        override suspend fun load(agentId: String, contextKey: String): List<StoredTurn> =
-            turns[agentId to contextKey]?.toList() ?: emptyList()
-        override suspend fun append(agentId: String, contextKey: String, role: String, content: String) {
-            turns.getOrPut(agentId to contextKey) { mutableListOf() }.add(StoredTurn(role, content))
+        // Keyed by (agentId, contextKey, sessionId).
+        val turns = mutableMapOf<Triple<String, String, String>, MutableList<StoredTurn>>()
+        override suspend fun load(agentId: String, contextKey: String, sessionId: String): List<StoredTurn> =
+            turns[Triple(agentId, contextKey, sessionId)]?.toList() ?: emptyList()
+        override suspend fun append(
+            agentId: String,
+            contextKey: String,
+            sessionId: String,
+            role: String,
+            content: String,
+            title: String?,
+        ) {
+            turns.getOrPut(Triple(agentId, contextKey, sessionId)) { mutableListOf() }
+                .add(StoredTurn(role, content))
         }
         override suspend fun allConversations() = emptyList<com.privateai.gallery.data.ConversationSummary>()
-        override suspend fun deleteConversation(agentId: String, contextKey: String) {
-            turns.remove(agentId to contextKey)
+        override suspend fun mostRecentSession(agentId: String, contextKey: String) = null
+        override suspend fun deleteSession(agentId: String, contextKey: String, sessionId: String) {
+            turns.remove(Triple(agentId, contextKey, sessionId))
         }
         override suspend fun clearAll() { turns.clear() }
     }
@@ -102,7 +112,7 @@ class ChatViewModelTest {
         vm.setAgent("a", "prompt-a")
         vm.send("hi")
         advanceUntilIdle()
-        assertThat(store.turns["a" to ""]).isNotEmpty()
+        assertThat(store.turns[Triple("a", "", "")]).isNotEmpty()
 
         vm.clearAll()
         advanceUntilIdle()
