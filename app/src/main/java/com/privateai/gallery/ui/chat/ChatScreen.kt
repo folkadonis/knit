@@ -203,11 +203,22 @@ private fun MessageBubble(msg: ChatMessage) {
                     split.reasoning != null -> "💭 Thinking…"
                     else -> msg.content.ifEmpty { "…" }
                 }
-                Text(
-                    text = display,
-                    style = KnitTheme.typography.body.copy(color = textColor),
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                )
+                val textStyle = KnitTheme.typography.body.copy(color = textColor)
+                if (isUser || split.answer.isEmpty()) {
+                    // Plain text for user turns and for placeholder/thinking copy
+                    // — no markdown to render in those cases.
+                    Text(
+                        text = display,
+                        style = textStyle,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                } else {
+                    MarkdownText(
+                        text = display,
+                        baseStyle = textStyle,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                    )
+                }
             }
         }
         // Latency + token count under assistant replies once generation finishes.
