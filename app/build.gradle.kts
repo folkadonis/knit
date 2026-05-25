@@ -48,6 +48,9 @@ dependencies {
     implementation(libs.room.ktx)
     ksp(libs.room.compiler)
     implementation(libs.pdfbox.android)
+    implementation(libs.sqlcipher)
+    implementation(libs.androidx.sqlite)
+    implementation(libs.security.crypto)
     implementation(project(":llama"))
 
     testImplementation(libs.junit)

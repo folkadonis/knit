@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.privateai.gallery.data.AppDatabase
 import com.privateai.gallery.data.ConversationStore
+import com.privateai.gallery.data.KeyVault
 import com.privateai.gallery.data.RoomConversationStore
 import com.privateai.gallery.rag.KnowledgeAugmenter
 import com.privateai.gallery.rag.KnowledgeService
@@ -13,6 +14,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
 import javax.inject.Singleton
 
 @Module
@@ -20,8 +22,27 @@ import javax.inject.Singleton
 object DatabaseModule {
     @Provides
     @Singleton
-    fun provideDatabase(@ApplicationContext context: Context): AppDatabase =
-        Room.databaseBuilder(context, AppDatabase::class.java, "app.db").build()
+    fun provideDatabase(
+        @ApplicationContext context: Context,
+        keys: KeyVault,
+    ): AppDatabase {
+        // SQLCipher's native libs are loaded once per process. Safe to call
+        // multiple times — internally idempotent.
+        System.loadLibrary("sqlcipher")
+
+        // One-time cleanup: an earlier build wrote a plaintext "app.db"; that
+        // file cannot be read once we switch to an encrypted file (we don't
+        // have the matching key) and would only sit on disk leaking content.
+        context.deleteDatabase(LEGACY_PLAINTEXT_DB)
+
+        val factory = SupportOpenHelperFactory(keys.dbKey)
+        return Room.databaseBuilder(context, AppDatabase::class.java, ENCRYPTED_DB)
+            .openHelperFactory(factory)
+            .build()
+    }
+
+    private const val ENCRYPTED_DB = "app_secure.db"
+    private const val LEGACY_PLAINTEXT_DB = "app.db"
 }
 
 @Module
