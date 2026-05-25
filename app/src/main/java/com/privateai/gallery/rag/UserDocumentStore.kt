@@ -45,6 +45,16 @@ class UserDocumentStore @Inject constructor(
     private val keys: KeyVault,
     private val ocr: OcrService,
 ) {
+    /** Stages of an in-flight import. Surfaced to the UI for progress text. */
+    sealed interface ImportProgress {
+        /** Reading bytes / extracting text. Cheap step, usually < 1s. */
+        data object Reading : ImportProgress
+        /** OCR'ing a scanned PDF page-by-page (1-indexed). */
+        data class OcrPage(val page: Int, val totalPages: Int) : ImportProgress
+        /** OCR'ing a single image (no page count). */
+        data object OcrImage : ImportProgress
+    }
+
     @Serializable
     data class DocumentMeta(
         val id: String,
@@ -95,12 +105,20 @@ class UserDocumentStore @Inject constructor(
      *  - Image (jpg/png/webp): OCR directly.
      *  - Everything else: assume UTF-8 text.
      */
-    suspend fun import(uri: Uri, displayName: String): String = withContext(Dispatchers.IO) {
+    suspend fun import(
+        uri: Uri,
+        displayName: String,
+        onProgress: (ImportProgress) -> Unit = {},
+    ): String = withContext(Dispatchers.IO) {
+        onProgress(ImportProgress.Reading)
         val text = when {
-            isImage(uri, displayName) -> extractImageText(uri)
+            isImage(uri, displayName) -> {
+                onProgress(ImportProgress.OcrImage)
+                extractImageText(uri)
+            }
             isPdf(uri, displayName) -> {
                 val viaText = extractPdfText(uri)
-                if (viaText.isNotBlank()) viaText else extractScannedPdfText(uri)
+                if (viaText.isNotBlank()) viaText else extractScannedPdfText(uri, onProgress)
             }
             else -> readText(uri)
         }
@@ -289,7 +307,10 @@ class UserDocumentStore @Inject constructor(
      * OCR on it. PdfRenderer needs a seekable FileDescriptor, so we copy the
      * URI to a temp file first.
      */
-    private suspend fun extractScannedPdfText(uri: Uri): String {
+    private suspend fun extractScannedPdfText(
+        uri: Uri,
+        onProgress: (ImportProgress) -> Unit,
+    ): String {
         val temp = File(context.cacheDir, "ocr-${System.currentTimeMillis()}.pdf")
         try {
             context.contentResolver.openInputStream(uri).use { input ->
@@ -299,7 +320,9 @@ class UserDocumentStore @Inject constructor(
             return ParcelFileDescriptor.open(temp, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
                 PdfRenderer(pfd).use { renderer ->
                     val sb = StringBuilder()
-                    for (i in 0 until renderer.pageCount) {
+                    val total = renderer.pageCount
+                    for (i in 0 until total) {
+                        onProgress(ImportProgress.OcrPage(page = i + 1, totalPages = total))
                         renderer.openPage(i).use { page ->
                             // 2x device density gives ML Kit enough resolution
                             // without exploding memory on long PDFs.

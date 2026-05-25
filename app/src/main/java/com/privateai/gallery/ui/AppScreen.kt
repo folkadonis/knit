@@ -256,6 +256,8 @@ private fun ChattingScreen(
 private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) {
     val library by viewModel.library.collectAsState()
     val error by viewModel.error.collectAsState()
+    val progress by viewModel.progress.collectAsState()
+    val isImporting = progress != null
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) viewModel.import(uri)
     }
@@ -284,7 +286,10 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
                         "Pick a PDF, image, or text file to chat with. Scanned PDFs and photos are OCR'd on-device. Your file stays on this device.",
                         style = MaterialTheme.typography.bodyMedium,
                     )
-                    Button(onClick = { picker.launch(acceptedTypes) }) {
+                    Button(
+                        onClick = { picker.launch(acceptedTypes) },
+                        enabled = !isImporting,
+                    ) {
                         Text("Pick document")
                     }
                 }
@@ -298,17 +303,21 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
                     DocChip(
                         doc = doc,
                         isActive = doc.id == library.activeId,
-                        onSelect = { viewModel.setActive(doc.id) },
-                        onRemove = { viewModel.remove(doc.id) },
+                        onSelect = { if (!isImporting) viewModel.setActive(doc.id) },
+                        onRemove = { if (!isImporting) viewModel.remove(doc.id) },
                     )
                 }
                 item {
                     AssistChip(
                         onClick = { picker.launch(acceptedTypes) },
+                        enabled = !isImporting,
                         label = { Text("+ Add") },
                     )
                 }
             }
+        }
+        progress?.let { p ->
+            ImportProgressRow(p)
         }
         error?.let { msg ->
             Text(
@@ -318,6 +327,32 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
                 modifier = Modifier.clickable { viewModel.dismissError() },
             )
         }
+    }
+}
+
+@Composable
+private fun ImportProgressRow(progress: com.privateai.gallery.rag.UserDocumentStore.ImportProgress) {
+    val label = when (progress) {
+        is com.privateai.gallery.rag.UserDocumentStore.ImportProgress.Reading ->
+            "Reading…"
+        is com.privateai.gallery.rag.UserDocumentStore.ImportProgress.OcrImage ->
+            "OCR'ing image…"
+        is com.privateai.gallery.rag.UserDocumentStore.ImportProgress.OcrPage ->
+            "OCR'ing page ${progress.page} of ${progress.totalPages}…"
+    }
+    val indicator: @Composable () -> Unit = if (progress is com.privateai.gallery.rag.UserDocumentStore.ImportProgress.OcrPage) {
+        {
+            LinearProgressIndicator(
+                progress = { progress.page.toFloat() / progress.totalPages.toFloat() },
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    } else {
+        { LinearProgressIndicator(modifier = Modifier.fillMaxWidth()) }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.bodySmall)
+        indicator()
     }
 }
 

@@ -30,14 +30,19 @@ class UserDocumentViewModel @Inject constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error: StateFlow<String?> = _error.asStateFlow()
 
+    private val _progress = MutableStateFlow<UserDocumentStore.ImportProgress?>(null)
+    val progress: StateFlow<UserDocumentStore.ImportProgress?> = _progress.asStateFlow()
+
     fun import(uri: Uri) {
         val displayName = resolveDisplayName(uri)
         viewModelScope.launch {
             _error.value = null
             try {
-                store.import(uri, displayName)
+                store.import(uri, displayName) { p -> _progress.value = p }
             } catch (e: Exception) {
                 _error.value = e.message ?: "Could not read that file."
+            } finally {
+                _progress.value = null
             }
         }
     }
