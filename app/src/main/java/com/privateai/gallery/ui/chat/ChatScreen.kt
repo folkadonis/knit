@@ -16,8 +16,10 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -76,7 +78,7 @@ fun ChatScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
             ) {
-                items(state.messages, key = { it.hashCode() }) { msg ->
+                itemsIndexed(state.messages, key = { idx, _ -> idx }) { _, msg ->
                     AnimatedVisibility(
                         visible = true,
                         enter = fadeIn() + slideInVertically(initialOffsetY = { it / 4 }),
@@ -156,7 +158,6 @@ private fun EmptyChatHints(
 @Composable
 private fun MessageBubble(msg: ChatMessage) {
     val isUser = msg.role == "user"
-    val alignment = if (isUser) Alignment.End else Alignment.Start
     val bubbleShape = if (isUser) {
         RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
     } else {
@@ -165,7 +166,23 @@ private fun MessageBubble(msg: ChatMessage) {
     val container = if (isUser) KnitTheme.colors.plum50 else KnitTheme.colors.surfaceWhite
     val textColor = if (isUser) KnitTheme.colors.plum900 else KnitTheme.colors.ink
 
+    // Split assistant replies on optional <think>...</think> reasoning blocks.
+    val split = remember(isUser, msg.content) {
+        if (isUser) ReasoningSplit(null, msg.content) else ReasoningParser.parse(msg.content)
+    }
+    var userExpanded by remember { mutableStateOf(false) }
+    // Auto-expand while the model is still mid-thinking (answer hasn't started).
+    val reasoningExpanded = userExpanded || (split.reasoning != null && split.answer.isEmpty())
+
     Column(modifier = Modifier.fillMaxWidth()) {
+        if (!isUser && split.reasoning != null) {
+            ReasoningBlock(
+                text = split.reasoning,
+                expanded = reasoningExpanded,
+                onToggle = { userExpanded = !userExpanded },
+                modifier = Modifier.padding(end = 48.dp, bottom = 6.dp),
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
@@ -180,8 +197,14 @@ private fun MessageBubble(msg: ChatMessage) {
                 modifier = Modifier
                     .padding(start = if (isUser) 48.dp else 0.dp, end = if (isUser) 0.dp else 48.dp),
             ) {
+                val display = when {
+                    isUser -> msg.content
+                    split.answer.isNotEmpty() -> split.answer
+                    split.reasoning != null -> "💭 Thinking…"
+                    else -> msg.content.ifEmpty { "…" }
+                }
                 Text(
-                    text = msg.content.ifEmpty { "…" },
+                    text = display,
                     style = KnitTheme.typography.body.copy(color = textColor),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                 )
@@ -196,6 +219,41 @@ private fun MessageBubble(msg: ChatMessage) {
                 style = KnitTheme.typography.caption,
                 color = KnitTheme.colors.smoke,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp),
+            )
+        }
+    }
+}
+
+/** Collapsible "💭 Reasoning" chip shown above an assistant bubble when the
+ *  model emitted a <think>...</think> block. */
+@Composable
+private fun ReasoningBlock(
+    text: String,
+    expanded: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .clip(RoundedCornerShape(10.dp))
+                .background(KnitTheme.colors.linen)
+                .clickable(onClick = onToggle)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+        ) {
+            Text(
+                text = if (expanded) "💭 Reasoning  ▾" else "💭 Reasoning  ▸",
+                style = KnitTheme.typography.caption,
+                color = KnitTheme.colors.smoke,
+            )
+        }
+        if (expanded) {
+            Text(
+                text = text.ifEmpty { "…" },
+                style = KnitTheme.typography.caption,
+                color = KnitTheme.colors.smoke,
+                modifier = Modifier.padding(start = 10.dp, top = 6.dp, end = 8.dp),
             )
         }
     }
