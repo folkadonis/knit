@@ -134,10 +134,10 @@ private fun Centered(content: @Composable () -> Unit) {
 private fun LoadingBlock(label: String) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp),
+        verticalArrangement = Arrangement.spacedBy(20.dp),
         modifier = Modifier.width(220.dp),
     ) {
-        CircularProgressIndicator()
+        WeaveInLoader(modifier = Modifier.size(100.dp, 130.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium)
     }
 }

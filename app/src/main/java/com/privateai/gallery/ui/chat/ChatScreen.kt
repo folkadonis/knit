@@ -282,27 +282,32 @@ private fun MessageBubble(
                         onLongClickLabel = "Copy",
                     ),
             ) {
+                val showLoopLoader = !isUser && msg.content.isEmpty() && split.reasoning == null
                 val display = when {
                     isUser -> msg.content
                     split.answer.isNotEmpty() -> split.answer
                     split.reasoning != null -> "💭 Thinking…"
-                    else -> msg.content.ifEmpty { "…" }
+                    else -> msg.content
                 }
                 val textStyle = KnitTheme.typography.body.copy(color = textColor)
-                if (isUser || split.answer.isEmpty()) {
-                    // Plain text for user turns and for placeholder/thinking copy
-                    // — no markdown to render in those cases.
-                    Text(
-                        text = display,
-                        style = textStyle,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                when {
+                    showLoopLoader -> com.privateai.gallery.ui.InlineLoopLoader(
+                        modifier = Modifier
+                            .padding(horizontal = 16.dp, vertical = 14.dp)
+                            .size(52.dp, 32.dp),
                     )
-                } else {
-                    MarkdownText(
-                        text = display,
-                        baseStyle = textStyle,
-                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                    )
+                    isUser || split.answer.isEmpty() ->
+                        Text(
+                            text = display,
+                            style = textStyle,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
+                    else ->
+                        MarkdownText(
+                            text = display,
+                            baseStyle = textStyle,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                        )
                 }
             }
         }
