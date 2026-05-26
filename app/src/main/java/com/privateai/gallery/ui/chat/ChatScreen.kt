@@ -321,12 +321,20 @@ private fun ReasoningBlock(
             )
         }
         if (expanded) {
-            Text(
-                text = text.ifEmpty { "…" },
-                style = KnitTheme.typography.caption,
-                color = KnitTheme.colors.smoke,
-                modifier = Modifier.padding(start = 10.dp, top = 6.dp, end = 8.dp),
-            )
+            if (text.isEmpty()) {
+                Text(
+                    text = "…",
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.smoke,
+                    modifier = Modifier.padding(start = 10.dp, top = 6.dp, end = 8.dp),
+                )
+            } else {
+                MarkdownText(
+                    text = text,
+                    baseStyle = KnitTheme.typography.caption.copy(color = KnitTheme.colors.smoke),
+                    modifier = Modifier.padding(start = 10.dp, top = 6.dp, end = 8.dp),
+                )
+            }
         }
     }
 }

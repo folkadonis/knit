@@ -1260,6 +1260,11 @@ private fun SettingsScreen(
             } else {
                 BulletLine("Replies are generated on this device — no network during chat")
             }
+            BulletLine(
+                "Voice input uses your phone's speech recognizer — not Knit. " +
+                    "On most phones that means audio is sent to Google's servers " +
+                    "unless you've installed on-device speech in system settings.",
+            )
             Spacer(Modifier.height(8.dp))
             KnitOutlinedButton(
                 onClick = { chatViewModel.clearAll() },
