@@ -37,6 +37,11 @@ interface ConversationDao {
 
     @Query("DELETE FROM conversations")
     suspend fun deleteAll()
+
+    /** Removes every conversation whose agent_id is NOT in [knownIds]. Used
+     *  to purge sessions that belong to deleted or never-created agents. */
+    @Query("DELETE FROM conversations WHERE agent_id NOT IN (:knownIds)")
+    suspend fun deleteForAgentsNotIn(knownIds: List<String>)
 }
 
 @Dao

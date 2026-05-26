@@ -147,9 +147,14 @@ class MainViewModel @Inject constructor(
 
     init {
         checkModel()
-        // Populate the briefing as soon as the VM exists so Home isn't blank
-        // on first paint after a model loads.
         refreshChats()
+        // Remove DB sessions that belong to agents no longer in the catalog
+        // (e.g. the 9 default agents that were cleared out). Runs once at startup;
+        // harmless if the set is already clean.
+        viewModelScope.launch {
+            val knownIds = customAgentStore.agents.value.map { it.agentId }.toSet()
+            conversations.deleteOrphanedSessions(knownIds)
+        }
     }
 
     /** Re-runs the initial presence check. */

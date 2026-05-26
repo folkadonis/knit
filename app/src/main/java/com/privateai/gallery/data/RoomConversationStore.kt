@@ -121,4 +121,12 @@ class RoomConversationStore @Inject constructor(
         // Cascading FK on turns drops them with the conversation.
         db.conversations().deleteAll()
     }
+
+    override suspend fun deleteOrphanedSessions(knownIds: Set<String>) {
+        if (knownIds.isEmpty()) {
+            db.conversations().deleteAll()
+        } else {
+            db.conversations().deleteForAgentsNotIn(knownIds.toList())
+        }
+    }
 }

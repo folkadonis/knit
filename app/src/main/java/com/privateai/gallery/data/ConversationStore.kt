@@ -73,4 +73,8 @@ interface ConversationStore {
 
     /** Wipes every stored session. Called when the user switches models. */
     suspend fun clearAll()
+
+    /** Removes all sessions whose agentId is not in [knownIds]. Used to
+     *  clean up sessions from deleted or removed agents. */
+    suspend fun deleteOrphanedSessions(knownIds: Set<String>)
 }
