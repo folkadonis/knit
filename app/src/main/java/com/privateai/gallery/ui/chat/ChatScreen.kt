@@ -12,7 +12,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -334,6 +340,34 @@ private fun ChatInputBar(
     onSend: () -> Unit,
     onStop: () -> Unit,
 ) {
+    val context = LocalContext.current
+    // System speech recognition — Google's voice-input dialog handles the
+    // microphone permission itself, so the app doesn't need RECORD_AUDIO.
+    val speechLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val heard = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+            if (!heard.isNullOrBlank()) {
+                onInputChange(if (input.isBlank()) heard else "$input $heard".trim())
+            }
+        }
+    }
+    val onMic = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        }
+        try {
+            speechLauncher.launch(intent)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(context, "No voice input available on this device", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -356,7 +390,23 @@ private fun ChatInputBar(
                 unfocusedContainerColor = KnitTheme.colors.surfaceWhite,
             ),
         )
-        Spacer(Modifier.size(8.dp))
+        Spacer(Modifier.size(6.dp))
+        // Mic button — small outlined circle, fires the system speech dialog.
+        Surface(
+            shape = CircleShape,
+            color = KnitTheme.colors.surfaceWhite,
+            border = androidx.compose.foundation.BorderStroke(1.dp, KnitTheme.colors.borderEmphasized),
+            modifier = Modifier.size(40.dp),
+        ) {
+            IconButton(
+                onClick = onMic,
+                enabled = enabled,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Text("🎙", style = KnitTheme.typography.body)
+            }
+        }
+        Spacer(Modifier.size(6.dp))
         // Flips between send (Plum, ↑) and stop (Peach 700, ■) so the user
         // can abort a runaway reply or a tool loop without backgrounding.
         val isStop = generating
