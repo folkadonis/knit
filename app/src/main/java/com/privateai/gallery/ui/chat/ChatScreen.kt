@@ -65,6 +65,7 @@ fun ChatScreen(
     examples: List<String> = emptyList(),
 ) {
     val state by viewModel.uiState.collectAsState()
+    val expandedArtifact by viewModel.expandedArtifact.collectAsState()
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
@@ -125,6 +126,7 @@ fun ChatScreen(
                                     viewModel.editLastUser()?.let { input = it }
                                 }
                             } else null,
+                            onExpandArtifact = { viewModel.expandArtifact(it) },
                         )
                     }
                 }
@@ -168,6 +170,13 @@ fun ChatScreen(
                 }
             },
             onStop = { viewModel.stop() },
+        )
+    }
+
+    if (expandedArtifact != null) {
+        ArtifactFullScreenDialog(
+            artifact = expandedArtifact!!,
+            onDismiss = { viewModel.closeArtifact() },
         )
     }
 }
@@ -227,6 +236,7 @@ private fun MessageBubble(
     msg: ChatMessage,
     onRegenerate: (() -> Unit)? = null,
     onEdit: (() -> Unit)? = null,
+    onExpandArtifact: (ArtifactContent) -> Unit = {},
 ) {
     val isUser = msg.role == "user"
     val clipboard = LocalClipboardManager.current
@@ -262,52 +272,95 @@ private fun MessageBubble(
                 modifier = Modifier.padding(end = 48.dp, bottom = 6.dp),
             )
         }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
-        ) {
-            // Cap bubble width at 80% so monologue bubbles wrap nicely.
-            Surface(
-                shape = bubbleShape,
-                color = container,
-                border = if (!isUser) {
-                    androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.linen)
-                } else null,
-                modifier = Modifier
-                    .padding(start = if (isUser) 48.dp else 0.dp, end = if (isUser) 0.dp else 48.dp)
-                    .clip(bubbleShape)
-                    .combinedClickable(
-                        onClick = {},
-                        onLongClick = copyToClipboard,
-                        onLongClickLabel = "Copy",
-                    ),
+        val showLoopLoader = !isUser && msg.content.isEmpty() && split.reasoning == null
+        val display = when {
+            isUser -> msg.content
+            split.answer.isNotEmpty() -> split.answer
+            split.reasoning != null -> "💭 Thinking…"
+            else -> msg.content
+        }
+        val textStyle = KnitTheme.typography.body.copy(color = textColor)
+        val hasArtifacts = !isUser && !showLoopLoader && ArtifactParser.hasArtifacts(display)
+        val segments = remember(hasArtifacts, display) {
+            if (hasArtifacts) ArtifactParser.parse(display) else null
+        }
+
+        if (hasArtifacts && segments != null) {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                val showLoopLoader = !isUser && msg.content.isEmpty() && split.reasoning == null
-                val display = when {
-                    isUser -> msg.content
-                    split.answer.isNotEmpty() -> split.answer
-                    split.reasoning != null -> "💭 Thinking…"
-                    else -> msg.content
+                segments.forEach { segment ->
+                    when (segment) {
+                        is MessageSegment.Text -> Surface(
+                            shape = bubbleShape,
+                            color = container,
+                            border = androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.linen),
+                            modifier = Modifier
+                                .padding(end = 48.dp)
+                                .clip(bubbleShape)
+                                .combinedClickable(
+                                    onClick = {},
+                                    onLongClick = copyToClipboard,
+                                    onLongClickLabel = "Copy",
+                                ),
+                        ) {
+                            MarkdownText(
+                                text = segment.content,
+                                baseStyle = textStyle,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                        }
+                        is MessageSegment.Artifact -> ArtifactCard(
+                            type = segment.type,
+                            title = segment.title,
+                            content = segment.content,
+                            onExpand = {
+                                onExpandArtifact(ArtifactContent(segment.type, segment.title, segment.content))
+                            },
+                        )
+                    }
                 }
-                val textStyle = KnitTheme.typography.body.copy(color = textColor)
-                when {
-                    showLoopLoader -> com.privateai.gallery.ui.InlineLoopLoader(
-                        modifier = Modifier
-                            .padding(horizontal = 16.dp, vertical = 14.dp)
-                            .size(52.dp, 32.dp),
-                    )
-                    isUser || split.answer.isEmpty() ->
-                        Text(
-                            text = display,
-                            style = textStyle,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+            }
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (isUser) Arrangement.End else Arrangement.Start,
+            ) {
+                Surface(
+                    shape = bubbleShape,
+                    color = container,
+                    border = if (!isUser) {
+                        androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.linen)
+                    } else null,
+                    modifier = Modifier
+                        .padding(start = if (isUser) 48.dp else 0.dp, end = if (isUser) 0.dp else 48.dp)
+                        .clip(bubbleShape)
+                        .combinedClickable(
+                            onClick = {},
+                            onLongClick = copyToClipboard,
+                            onLongClickLabel = "Copy",
+                        ),
+                ) {
+                    when {
+                        showLoopLoader -> com.privateai.gallery.ui.InlineLoopLoader(
+                            modifier = Modifier
+                                .padding(horizontal = 16.dp, vertical = 14.dp)
+                                .size(52.dp, 32.dp),
                         )
-                    else ->
-                        MarkdownText(
-                            text = display,
-                            baseStyle = textStyle,
-                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-                        )
+                        isUser || split.answer.isEmpty() ->
+                            Text(
+                                text = display,
+                                style = textStyle,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                        else ->
+                            MarkdownText(
+                                text = display,
+                                baseStyle = textStyle,
+                                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                            )
+                    }
                 }
             }
         }

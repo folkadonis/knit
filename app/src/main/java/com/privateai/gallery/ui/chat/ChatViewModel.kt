@@ -10,6 +10,7 @@ import com.privateai.gallery.rag.KnowledgeAugmenter
 import com.privateai.gallery.tools.CloudToolsAccess
 import com.privateai.gallery.tools.ToolCallParser
 import com.privateai.gallery.tools.ToolRegistry
+import com.privateai.gallery.tools.ARTIFACTS_PROMPT_ADDENDUM
 import com.privateai.gallery.tools.ON_DEVICE_TOOLS_ADDENDUM
 import com.privateai.gallery.tools.WEB_SEARCH_PROMPT_ADDENDUM
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -74,6 +75,12 @@ class ChatViewModel @Inject constructor(
     private val _webSearchOn = MutableStateFlow(false)
     /** True when the active session has the in-chat web search toggle on. */
     val webSearchOn: StateFlow<Boolean> = _webSearchOn.asStateFlow()
+
+    private val _expandedArtifact = MutableStateFlow<ArtifactContent?>(null)
+    val expandedArtifact: StateFlow<ArtifactContent?> = _expandedArtifact.asStateFlow()
+
+    fun expandArtifact(content: ArtifactContent) { _expandedArtifact.value = content }
+    fun closeArtifact() { _expandedArtifact.value = null }
 
     /** Handle to the in-flight send() coroutine so [stop] can cancel it. */
     private var activeJob: Job? = null
@@ -177,8 +184,8 @@ class ChatViewModel @Inject constructor(
         val webOn = webSearchPerSession[key] == true && cloud.enabled.value
         val toolsAddendum = if (currentUsesTools) ON_DEVICE_TOOLS_ADDENDUM else ""
         val baseSystemPrompt = when {
-            webOn -> currentSystemPrompt + toolsAddendum + WEB_SEARCH_PROMPT_ADDENDUM
-            else -> currentSystemPrompt + toolsAddendum
+            webOn -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum + WEB_SEARCH_PROMPT_ADDENDUM
+            else -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum
         }
         val usesTools = currentUsesTools || webOn
         val history = histories.getOrPut(key) { mutableListOf() }
@@ -264,8 +271,8 @@ class ChatViewModel @Inject constructor(
         val webOn = webSearchPerSession[key] == true && cloud.enabled.value
         val toolsAddendum = if (currentUsesTools) ON_DEVICE_TOOLS_ADDENDUM else ""
         val baseSystemPrompt = when {
-            webOn -> currentSystemPrompt + toolsAddendum + WEB_SEARCH_PROMPT_ADDENDUM
-            else -> currentSystemPrompt + toolsAddendum
+            webOn -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum + WEB_SEARCH_PROMPT_ADDENDUM
+            else -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum
         }
         val usesTools = currentUsesTools || webOn
         // Prior turns are everything strictly BEFORE the last user message;
