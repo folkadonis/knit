@@ -24,29 +24,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.privateai.gallery.ui.theme.KnitTheme
 
-/**
- * Minimal in-house markdown renderer. Handles the subset that models actually
- * emit constantly: fenced code blocks (```), inline code (`x`), bold (**x**),
- * italic (*x*). Headings, links, tables, and nested formatting are NOT parsed
- * — they fall through as plain text. That's intentional: the parser stays
- * small and predictable, and any partial markdown still mid-stream (e.g.
- * "**bo" while the closing "**" hasn't arrived) renders unstyled until the
- * closing marker shows up.
- */
+// Minimal in-house markdown renderer. Handles the subset that models actually
+// emit constantly: fenced code blocks, inline code, bold, italic, #/##/###
+// headings, and bullet (-, *, +) or numbered (N.) lists.
+//
+// NOT parsed: links, tables, blockquotes, horizontal rules, nested lists, or
+// setext-style underlined headings. They fall through as plain text. The
+// parser is intentionally small and streaming-tolerant: any partial markdown
+// still mid-stream renders unstyled until its closer arrives.
 
 private sealed interface MdBlock {
     data class Paragraph(val text: String) : MdBlock
     data class Code(val code: String, val language: String?) : MdBlock
+    data class Heading(val text: String, val level: Int) : MdBlock
+    data class BulletList(val items: List<String>) : MdBlock
+    /** Items are (originalNumber, text) so we don't renumber 1, 3, 5 → 1, 2, 3. */
+    data class NumberedList(val items: List<Pair<Int, String>>) : MdBlock
 }
 
 private val CODE_FENCE = Regex("(?s)```([a-zA-Z0-9_+\\-]*)\\n?(.*?)```")
+private val HEADING = Regex("^(#{1,3}) +(.+)$")
+private val BULLET = Regex("^[\\-*+] +(.+)$")
+private val NUMBERED = Regex("^(\\d+)\\. +(.+)$")
 
 private fun parseBlocks(text: String): List<MdBlock> {
     val blocks = mutableListOf<MdBlock>()
     var lastEnd = 0
     CODE_FENCE.findAll(text).forEach { match ->
         val before = text.substring(lastEnd, match.range.first)
-        if (before.isNotBlank()) blocks += MdBlock.Paragraph(before.trim('\n'))
+        if (before.isNotBlank()) blocks += parseTextBlocks(before)
         blocks += MdBlock.Code(
             code = match.groupValues[2].trimEnd('\n'),
             language = match.groupValues[1].ifEmpty { null },
@@ -54,9 +60,57 @@ private fun parseBlocks(text: String): List<MdBlock> {
         lastEnd = match.range.last + 1
     }
     val tail = text.substring(lastEnd)
-    if (tail.isNotBlank()) blocks += MdBlock.Paragraph(tail.trim('\n'))
+    if (tail.isNotBlank()) blocks += parseTextBlocks(tail)
     if (blocks.isEmpty()) blocks += MdBlock.Paragraph(text)
     return blocks
+}
+
+/** Within a prose chunk (no code fences), split into heading / list / paragraph blocks. */
+private fun parseTextBlocks(text: String): List<MdBlock> {
+    val out = mutableListOf<MdBlock>()
+    val lines = text.trim('\n').lines()
+    var i = 0
+    while (i < lines.size) {
+        val line = lines[i]
+        when {
+            line.isBlank() -> i++
+            HEADING.matches(line) -> {
+                val m = HEADING.find(line)!!
+                out += MdBlock.Heading(m.groupValues[2].trim(), m.groupValues[1].length)
+                i++
+            }
+            BULLET.matches(line) -> {
+                val items = mutableListOf<String>()
+                while (i < lines.size && BULLET.matches(lines[i])) {
+                    items += BULLET.find(lines[i])!!.groupValues[1].trim()
+                    i++
+                }
+                out += MdBlock.BulletList(items)
+            }
+            NUMBERED.matches(line) -> {
+                val items = mutableListOf<Pair<Int, String>>()
+                while (i < lines.size && NUMBERED.matches(lines[i])) {
+                    val m = NUMBERED.find(lines[i])!!
+                    items += m.groupValues[1].toInt() to m.groupValues[2].trim()
+                    i++
+                }
+                out += MdBlock.NumberedList(items)
+            }
+            else -> {
+                val para = mutableListOf<String>()
+                while (i < lines.size && lines[i].isNotBlank() &&
+                    !HEADING.matches(lines[i]) &&
+                    !BULLET.matches(lines[i]) &&
+                    !NUMBERED.matches(lines[i])
+                ) {
+                    para += lines[i]
+                    i++
+                }
+                if (para.isNotEmpty()) out += MdBlock.Paragraph(para.joinToString("\n"))
+            }
+        }
+    }
+    return out
 }
 
 private fun buildInline(text: String): AnnotatedString = buildAnnotatedString {
@@ -118,8 +172,41 @@ fun MarkdownText(
                     style = baseStyle,
                 )
                 is MdBlock.Code -> CodeBlock(block.code, block.language, baseStyle.color)
+                is MdBlock.Heading -> Text(
+                    text = buildInline(block.text),
+                    style = baseStyle.copy(
+                        fontSize = baseStyle.fontSize * when (block.level) {
+                            1 -> 1.5f; 2 -> 1.3f; else -> 1.1f
+                        },
+                        fontWeight = FontWeight.Bold,
+                    ),
+                )
+                is MdBlock.BulletList -> Column {
+                    block.items.forEach { item ->
+                        ListItemRow(prefix = "•  ", item = item, baseStyle = baseStyle)
+                    }
+                }
+                is MdBlock.NumberedList -> Column {
+                    block.items.forEach { (num, item) ->
+                        ListItemRow(prefix = "$num.  ", item = item, baseStyle = baseStyle)
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun ListItemRow(prefix: String, item: String, baseStyle: TextStyle) {
+    androidx.compose.foundation.layout.Row(
+        verticalAlignment = androidx.compose.ui.Alignment.Top,
+    ) {
+        Text(prefix, style = baseStyle)
+        Text(
+            text = buildInline(item),
+            style = baseStyle,
+            modifier = Modifier.weight(1f),
+        )
     }
 }
 
