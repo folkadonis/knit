@@ -20,14 +20,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withLink
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import com.privateai.gallery.ui.theme.KnitTheme
 
@@ -120,9 +125,49 @@ private fun parseTextBlocks(text: String): List<MdBlock> {
     return out
 }
 
-private fun buildInline(text: String): AnnotatedString = buildAnnotatedString {
+private val URL_REGEX = Regex("https?://[\\w\\d./%?#&=+:_~@!$'()*,;-]+")
+private val MD_LINK = Regex("\\[([^\\]]+)\\]\\(([^)\\s]+)\\)")
+
+private fun buildInline(text: String, linkColor: Color): AnnotatedString = buildAnnotatedString {
     var i = 0
+    val linkStyle = SpanStyle(color = linkColor, textDecoration = TextDecoration.Underline)
     while (i < text.length) {
+        // [label](url) — markdown link
+        if (text[i] == '[') {
+            val m = MD_LINK.find(text, startIndex = i)
+            if (m != null && m.range.first == i) {
+                withLink(
+                    LinkAnnotation.Url(
+                        m.groupValues[2],
+                        TextLinkStyles(style = linkStyle),
+                    )
+                ) {
+                    append(m.groupValues[1])
+                }
+                i = m.range.last + 1
+                continue
+            }
+        }
+        // Bare http(s) URL
+        if ((text[i] == 'h' || text[i] == 'H') &&
+            (text.regionMatches(i, "http://", 0, 7, ignoreCase = true) ||
+                text.regionMatches(i, "https://", 0, 8, ignoreCase = true))
+        ) {
+            val m = URL_REGEX.find(text, startIndex = i)
+            if (m != null && m.range.first == i) {
+                val url = m.value.trimEnd('.', ',', ';', ':', ')', ']', '}', '!', '?')
+                withLink(
+                    LinkAnnotation.Url(
+                        url,
+                        TextLinkStyles(style = linkStyle),
+                    )
+                ) {
+                    append(url)
+                }
+                i = i + url.length
+                continue
+            }
+        }
         // **bold**
         if (i + 1 < text.length && text[i] == '*' && text[i + 1] == '*') {
             val end = text.indexOf("**", startIndex = i + 2)
@@ -169,18 +214,19 @@ fun MarkdownText(
     baseStyle: TextStyle,
     modifier: Modifier = Modifier,
 ) {
+    val linkColor = KnitTheme.colors.brandPrimary
     val blocks = remember(text) { parseBlocks(text) }
     Column(modifier = modifier) {
         blocks.forEachIndexed { idx, block ->
             if (idx > 0) Spacer(Modifier.height(6.dp))
             when (block) {
                 is MdBlock.Paragraph -> Text(
-                    text = buildInline(block.text),
+                    text = buildInline(block.text, linkColor),
                     style = baseStyle,
                 )
                 is MdBlock.Code -> CodeBlock(block.code, block.language, baseStyle.color)
                 is MdBlock.Heading -> Text(
-                    text = buildInline(block.text),
+                    text = buildInline(block.text, linkColor),
                     style = baseStyle.copy(
                         fontSize = baseStyle.fontSize * when (block.level) {
                             1 -> 1.5f; 2 -> 1.3f; else -> 1.1f
@@ -190,12 +236,12 @@ fun MarkdownText(
                 )
                 is MdBlock.BulletList -> Column {
                     block.items.forEach { item ->
-                        ListItemRow(prefix = "•  ", item = item, baseStyle = baseStyle)
+                        ListItemRow(prefix = "•  ", item = item, baseStyle = baseStyle, linkColor = linkColor)
                     }
                 }
                 is MdBlock.NumberedList -> Column {
                     block.items.forEach { (num, item) ->
-                        ListItemRow(prefix = "$num.  ", item = item, baseStyle = baseStyle)
+                        ListItemRow(prefix = "$num.  ", item = item, baseStyle = baseStyle, linkColor = linkColor)
                     }
                 }
             }
@@ -204,13 +250,11 @@ fun MarkdownText(
 }
 
 @Composable
-private fun ListItemRow(prefix: String, item: String, baseStyle: TextStyle) {
-    androidx.compose.foundation.layout.Row(
-        verticalAlignment = androidx.compose.ui.Alignment.Top,
-    ) {
+private fun ListItemRow(prefix: String, item: String, baseStyle: TextStyle, linkColor: Color) {
+    Row(verticalAlignment = Alignment.Top) {
         Text(prefix, style = baseStyle)
         Text(
-            text = buildInline(item),
+            text = buildInline(item, linkColor),
             style = baseStyle,
             modifier = Modifier.weight(1f),
         )
