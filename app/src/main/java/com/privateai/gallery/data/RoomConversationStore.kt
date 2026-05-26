@@ -111,6 +111,12 @@ class RoomConversationStore @Inject constructor(
         db.conversations().deleteSession(agentId, contextKey, sessionId)
     }
 
+    override suspend fun deleteLastTurn(agentId: String, contextKey: String, sessionId: String) {
+        val conv = db.conversations().firstForSession(agentId, contextKey, sessionId) ?: return
+        db.turns().deleteLast(conv.conversationId)
+        db.conversations().touch(conv.conversationId, System.currentTimeMillis())
+    }
+
     override suspend fun clearAll() {
         // Cascading FK on turns drops them with the conversation.
         db.conversations().deleteAll()

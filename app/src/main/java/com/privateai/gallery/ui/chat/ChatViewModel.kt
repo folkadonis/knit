@@ -203,64 +203,115 @@ class ChatViewModel @Inject constructor(
                 content = text,
                 title = newTitle,
             )
+            runAssistantTurn(key, history, baseSystemPrompt, usesTools, priorTurns, text)
+        }
+    }
 
-            val systemForThisTurn = knowledge.augment(key.agentId, baseSystemPrompt, text)
-            val template = ChatTemplates.forFamily(loadedModel.family)
-            history += ChatMessage("assistant", "")
-            val assistantIndex = history.size - 1
+    /**
+     * Drops the most recent assistant reply from the active session and
+     * re-runs generation against the same user message. Useful when the
+     * previous answer was bad; gives a fresh draw without retyping.
+     */
+    fun regenerateLast() {
+        val key = current ?: return
+        val history = histories[key] ?: return
+        // Find the last assistant turn. If there isn't one, nothing to do.
+        val lastAssistantIdx = history.indexOfLast { it.role == "assistant" }
+        if (lastAssistantIdx == -1) return
+        // The user message that prompted that reply must exist before it.
+        val lastUserIdx = (lastAssistantIdx - 1 downTo 0).firstOrNull { history[it].role == "user" } ?: return
+        val userText = history[lastUserIdx].content
 
-            val updateLive: (String) -> Unit = { partial ->
-                history[assistantIndex] = ChatMessage("assistant", partial)
-                if (current == key) {
-                    _uiState.update { it.copy(messages = history.toList()) }
-                }
+        val webOn = webSearchPerSession[key] == true && cloud.enabled.value
+        val baseSystemPrompt =
+            if (webOn) currentSystemPrompt + WEB_SEARCH_PROMPT_ADDENDUM else currentSystemPrompt
+        val usesTools = currentUsesTools || webOn
+        // Prior turns are everything strictly BEFORE the last user message;
+        // the user message itself is fed in as userText via runAssistantTurn.
+        val priorTurns = history.take(lastUserIdx)
+            .map { it.role to it.content }
+            .takeLast(MAX_HISTORY_TURNS)
+
+        // Drop the last assistant turn from memory + UI.
+        history.removeAt(lastAssistantIdx)
+        _uiState.value = ChatUiState(
+            messages = history.toList(),
+            generating = true,
+            title = titles[key],
+        )
+
+        activeJob = viewModelScope.launch {
+            // Drop the persisted row too. If the user stops mid-regenerate the
+            // finally block in runAssistantTurn will re-persist whatever streamed.
+            withContext(NonCancellable) {
+                store.deleteLastTurn(key.agentId, key.contextKey, key.sessionId)
             }
+            runAssistantTurn(key, history, baseSystemPrompt, usesTools, priorTurns, userText)
+        }
+    }
 
-            // Track total tokens + wall-clock time across all generation passes
-            // (one pass for plain chat, one-per-iteration for tool loops).
-            val tokenCounter = intArrayOf(0)
-            val onToken: () -> Unit = { tokenCounter[0] = tokenCounter[0] + 1 }
-            val startedAt = System.nanoTime()
+    /** Streams one assistant reply against the given context, updates the UI
+     *  live, tracks stats, and persists on completion or cancellation. */
+    private suspend fun runAssistantTurn(
+        key: SessionKey,
+        history: MutableList<ChatMessage>,
+        baseSystemPrompt: String,
+        usesTools: Boolean,
+        priorTurns: List<Pair<String, String>>,
+        userText: String,
+    ) {
+        val systemForThisTurn = knowledge.augment(key.agentId, baseSystemPrompt, userText)
+        val template = ChatTemplates.forFamily(loadedModel.family)
+        history += ChatMessage("assistant", "")
+        val assistantIndex = history.size - 1
 
-            try {
-                val produced = if (usesTools) {
-                    runToolLoop(template, systemForThisTurn, priorTurns, text, updateLive, onToken)
-                } else {
-                    val turns = priorTurns + ("user" to text)
-                    generateOnce(
-                        template.build(systemForThisTurn, turns),
-                        template.stopMarkers,
-                        updateLive,
-                        onToken,
-                    )
-                }
-                // Normal completion: lock in the full text (covers JSON-suppressed
-                // assistant turns where updateLive never wrote it).
-                history[assistantIndex] = history[assistantIndex].copy(content = produced)
-            } finally {
-                val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-                history[assistantIndex] = history[assistantIndex].copy(
-                    latencyMs = elapsedMs,
-                    tokens = tokenCounter[0],
+        val updateLive: (String) -> Unit = { partial ->
+            history[assistantIndex] = ChatMessage("assistant", partial)
+            if (current == key) {
+                _uiState.update { it.copy(messages = history.toList()) }
+            }
+        }
+
+        // Track total tokens + wall-clock time across all generation passes
+        // (one pass for plain chat, one-per-iteration for tool loops).
+        val tokenCounter = intArrayOf(0)
+        val onToken: () -> Unit = { tokenCounter[0] = tokenCounter[0] + 1 }
+        val startedAt = System.nanoTime()
+
+        try {
+            val produced = if (usesTools) {
+                runToolLoop(template, systemForThisTurn, priorTurns, userText, updateLive, onToken)
+            } else {
+                val turns = priorTurns + ("user" to userText)
+                generateOnce(
+                    template.build(systemForThisTurn, turns),
+                    template.stopMarkers,
+                    updateLive,
+                    onToken,
                 )
-                if (current == key) {
-                    _uiState.update { it.copy(messages = history.toList(), generating = false) }
-                }
-                // Persist the (possibly partial) reply with NonCancellable so
-                // a Stop tap still saves what the user already saw.
-                val final = history[assistantIndex]
-                if (final.content.isNotEmpty()) {
-                    withContext(NonCancellable) {
-                        store.append(
-                            agentId = key.agentId,
-                            contextKey = key.contextKey,
-                            sessionId = key.sessionId,
-                            role = "assistant",
-                            content = final.content,
-                            latencyMs = final.latencyMs,
-                            tokens = final.tokens,
-                        )
-                    }
+            }
+            history[assistantIndex] = history[assistantIndex].copy(content = produced)
+        } finally {
+            val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+            history[assistantIndex] = history[assistantIndex].copy(
+                latencyMs = elapsedMs,
+                tokens = tokenCounter[0],
+            )
+            if (current == key) {
+                _uiState.update { it.copy(messages = history.toList(), generating = false) }
+            }
+            val final = history[assistantIndex]
+            if (final.content.isNotEmpty()) {
+                withContext(NonCancellable) {
+                    store.append(
+                        agentId = key.agentId,
+                        contextKey = key.contextKey,
+                        sessionId = key.sessionId,
+                        role = "assistant",
+                        content = final.content,
+                        latencyMs = final.latencyMs,
+                        tokens = final.tokens,
+                    )
                 }
             }
         }

@@ -104,8 +104,14 @@ fun ChatScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
                 ) {
-                    itemsIndexed(state.messages, key = { idx, _ -> idx }) { _, msg ->
-                        MessageBubble(msg)
+                    itemsIndexed(state.messages, key = { idx, _ -> idx }) { idx, msg ->
+                        val isLast = idx == state.messages.size - 1
+                        MessageBubble(
+                            msg = msg,
+                            onRegenerate = if (isLast && !state.generating && msg.role == "assistant") {
+                                { viewModel.regenerateLast() }
+                            } else null,
+                        )
                     }
                 }
                 // Jump-to-latest pill. Visible only when the user has scrolled
@@ -203,7 +209,7 @@ private fun EmptyChatHints(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageBubble(msg: ChatMessage) {
+private fun MessageBubble(msg: ChatMessage, onRegenerate: (() -> Unit)? = null) {
     val isUser = msg.role == "user"
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -286,12 +292,28 @@ private fun MessageBubble(msg: ChatMessage) {
         if (!isUser && msg.latencyMs != null && msg.tokens != null && msg.tokens > 0) {
             val seconds = msg.latencyMs / 1000.0
             val tps = if (seconds > 0.05) msg.tokens / seconds else 0.0
-            Text(
-                text = "%.1fs · %d tokens · %.1f tok/s".format(seconds, msg.tokens, tps),
-                style = KnitTheme.typography.caption,
-                color = KnitTheme.colors.smoke,
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-            )
+            ) {
+                Text(
+                    text = "%.1fs · %d tokens · %.1f tok/s".format(seconds, msg.tokens, tps),
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.smoke,
+                    modifier = Modifier.weight(1f),
+                )
+                if (onRegenerate != null) {
+                    Text(
+                        text = "↻ Regenerate",
+                        style = KnitTheme.typography.caption,
+                        color = KnitTheme.colors.brandPrimary,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable(onClick = onRegenerate)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                    )
+                }
+            }
         }
     }
 }

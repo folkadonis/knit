@@ -46,4 +46,12 @@ interface TurnDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(turn: TurnEntity)
+
+    @Query("DELETE FROM turns WHERE turnId = :turnId")
+    suspend fun deleteById(turnId: String)
+
+    /** Deletes the turn with the highest position for the given conversation —
+     *  used by regenerate to drop the last assistant reply before re-running. */
+    @Query("DELETE FROM turns WHERE conversation_id = :conversationId AND position = (SELECT MAX(position) FROM turns WHERE conversation_id = :conversationId)")
+    suspend fun deleteLast(conversationId: String)
 }

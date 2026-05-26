@@ -67,6 +67,10 @@ interface ConversationStore {
     /** Deletes a single session if it exists. */
     suspend fun deleteSession(agentId: String, contextKey: String = "", sessionId: String = "")
 
+    /** Deletes the most recent turn of a session, if any. Used by regenerate
+     *  to drop the last assistant reply before re-running generation. */
+    suspend fun deleteLastTurn(agentId: String, contextKey: String = "", sessionId: String = "")
+
     /** Wipes every stored session. Called when the user switches models. */
     suspend fun clearAll()
 }

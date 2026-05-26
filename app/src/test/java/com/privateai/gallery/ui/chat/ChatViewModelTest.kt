@@ -78,6 +78,9 @@ class ChatViewModelTest {
         override suspend fun deleteSession(agentId: String, contextKey: String, sessionId: String) {
             turns.remove(Triple(agentId, contextKey, sessionId))
         }
+        override suspend fun deleteLastTurn(agentId: String, contextKey: String, sessionId: String) {
+            turns[Triple(agentId, contextKey, sessionId)]?.let { if (it.isNotEmpty()) it.removeAt(it.size - 1) }
+        }
         override suspend fun clearAll() { turns.clear() }
     }
 
