@@ -117,12 +117,18 @@ fun CreateAgentScreen(
                     Spacer(Modifier.weight(1f))
                     Button(
                         onClick = {
+                            val willHaveKnowledge = when {
+                                knowledgeText != null -> true
+                                removeExistingKnowledge -> false
+                                else -> existingKnowledgeAttached
+                            }
                             val spec = AgentSpec(
                                 agentId = agentId,
                                 name = name.trim(),
                                 description = description.trim(),
                                 icon = icon.trim().ifBlank { "🤖" },
                                 systemPrompt = systemPrompt.trim(),
+                                hasKnowledge = willHaveKnowledge,
                                 usesTools = usesTools,
                                 examples = examples.filter { it.isNotBlank() }.map { it.trim() },
                             )

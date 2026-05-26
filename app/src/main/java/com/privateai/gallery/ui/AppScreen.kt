@@ -844,7 +844,7 @@ private fun AgentCard(
             .combinedClickable(
                 onClick = onClick,
                 onLongClick = onLongClick,
-                onLongClickLabel = "Toggle favorite",
+                onLongClickLabel = "Agent options",
             ),
         shape = RoundedCornerShape(KnitTheme.radius.lg),
         colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.surfaceWhite),
@@ -862,35 +862,46 @@ private fun AgentCard(
                     .background(KnitTheme.colors.plum50),
                 contentAlignment = Alignment.Center,
             ) {
-                Text(
-                    agent.icon,
-                    style = KnitTheme.typography.h2,
-                    color = KnitTheme.colors.plum900,
-                )
+                Text(agent.icon, style = KnitTheme.typography.h2, color = KnitTheme.colors.plum900)
             }
             Spacer(Modifier.width(14.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    agent.name,
-                    style = KnitTheme.typography.h3,
-                    color = KnitTheme.colors.ink,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    agent.description,
-                    style = KnitTheme.typography.caption,
-                    color = KnitTheme.colors.smoke,
-                )
-            }
-            if (isFavorite) {
-                Text(
-                    "★",
-                    style = KnitTheme.typography.h3,
-                    color = KnitTheme.colors.brandAccent,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        agent.name,
+                        style = KnitTheme.typography.h3,
+                        color = KnitTheme.colors.ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (isFavorite) {
+                        Text("★", style = KnitTheme.typography.body, color = KnitTheme.colors.brandAccent)
+                    }
+                }
+                if (agent.description.isNotBlank()) {
+                    Text(agent.description, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+                }
+                // Capability chips — only shown when at least one applies.
+                val hasBadges = agent.usesTools || agent.hasKnowledge || agent.knowledgeFile != null
+                if (hasBadges) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (agent.usesTools) AgentBadge("🔧 Tools")
+                        if (agent.hasKnowledge || agent.knowledgeFile != null) AgentBadge("📎 KB")
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun AgentBadge(label: String) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(4.dp))
+            .background(KnitTheme.colors.plum50)
+            .padding(horizontal = 6.dp, vertical = 2.dp),
+    ) {
+        Text(label, style = KnitTheme.typography.caption, color = KnitTheme.colors.plum700)
     }
 }
 
@@ -1467,6 +1478,25 @@ private fun SettingsScreen(
         }
 
         CloudToolsSection()
+
+        // Agents management section
+        val agentList by mainViewModel.agents.collectAsState()
+        SettingsSection("Agents") {
+            val toolCount = agentList.count { it.usesTools }
+            val kbCount = agentList.count { it.hasKnowledge || it.knowledgeFile != null }
+            Text(
+                "${agentList.size} agent${if (agentList.size == 1) "" else "s"}" +
+                    if (toolCount > 0 || kbCount > 0)
+                        " · $toolCount with tools · $kbCount with knowledge"
+                    else "",
+                style = KnitTheme.typography.body,
+                color = KnitTheme.colors.ink,
+            )
+            KnitOutlinedButton(
+                onClick = { mainViewModel.selectTab(MainTab.Home) },
+                label = "Manage agents →",
+            )
+        }
 
         SettingsSection("About") {
             Text("Knit", style = KnitTheme.typography.h3, color = KnitTheme.colors.ink)
