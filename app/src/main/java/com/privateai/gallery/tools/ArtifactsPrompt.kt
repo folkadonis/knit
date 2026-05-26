@@ -6,4 +6,4 @@ package com.privateai.gallery.tools
  */
 const val ARTIFACTS_PROMPT_ADDENDUM: String = """
 
-When the user asks for something visual or interactive — calculator, chart, form, game, timer, diagram, colour picker, quiz — output a self-contained HTML/CSS/JS snippet in a triple-backtick html fenced block. It will be rendered live in a sandboxed preview. Keep it under 200 lines and self-contained (no external URLs)."""
+When the user asks for something visual or interactive — calculator, chart, form, game, timer, diagram, colour picker, quiz — output a self-contained HTML/CSS/JS snippet in a triple-backtick html fenced block. It will be rendered live in a sandboxed preview. Make it fully self-contained (no external URLs). Always output the complete code — do not truncate."""

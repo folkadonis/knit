@@ -17,7 +17,7 @@ interface InferenceBackend {
      */
     fun generate(
         prompt: String,
-        maxTokens: Int = 512,
+        maxTokens: Int = Int.MAX_VALUE,
         stopMarkers: List<String> = emptyList(),
     ): Flow<String>
 

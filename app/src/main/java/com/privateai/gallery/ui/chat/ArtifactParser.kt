@@ -22,13 +22,22 @@ object ArtifactParser {
         RegexOption.IGNORE_CASE,
     )
 
+    // Fallback: opening fence with no closing fence — generation was cut off.
+    // Captures everything from the opening fence to the end of the string.
+    private val UNCLOSED_FENCED_RE = Regex(
+        """```(html|svg|javascript|js|css)([^\n]*)?\n([\s\S]+)$""",
+        RegexOption.IGNORE_CASE,
+    )
+
     private val ARTIFACT_TAG_RE = Regex(
         """<artifact[^>]*type="([^"]+)"[^>]*(?:title="([^"]+)")?[^>]*>([\s\S]*?)</artifact>""",
         RegexOption.IGNORE_CASE,
     )
 
     fun hasArtifacts(content: String): Boolean =
-        FENCED_BLOCK_RE.containsMatchIn(content) || ARTIFACT_TAG_RE.containsMatchIn(content)
+        FENCED_BLOCK_RE.containsMatchIn(content) ||
+            UNCLOSED_FENCED_RE.containsMatchIn(content) ||
+            ARTIFACT_TAG_RE.containsMatchIn(content)
 
     fun parse(content: String): List<MessageSegment> {
         data class Span(val start: Int, val end: Int, val segment: MessageSegment)
@@ -40,6 +49,15 @@ object ArtifactParser {
             val code = m.groupValues[3].trimEnd()
             val title = defaultTitle(lang)
             spans += Span(m.range.first, m.range.last + 1, MessageSegment.Artifact(lang, title, code))
+        }
+
+        // Only try unclosed regex if the closed regex found nothing (avoids double-matching).
+        if (spans.isEmpty()) {
+            UNCLOSED_FENCED_RE.find(content)?.let { m ->
+                val lang = m.groupValues[1].lowercase().let { if (it == "js") "javascript" else it }
+                val code = m.groupValues[3].trimEnd()
+                spans += Span(m.range.first, m.range.last + 1, MessageSegment.Artifact(lang, defaultTitle(lang), code))
+            }
         }
 
         ARTIFACT_TAG_RE.findAll(content).forEach { m ->
