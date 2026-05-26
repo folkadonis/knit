@@ -35,6 +35,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -398,6 +399,21 @@ private fun ChatsTab(viewModel: MainViewModel, userDocViewModel: UserDocumentVie
 
     // Long-press → pending delete confirmation.
     var pendingDelete by remember { mutableStateOf<ConversationSummary?>(null) }
+    var query by remember { mutableStateOf("") }
+
+    // Surface-level filter: title, last message snippet, and agent name. No
+    // full-text-of-every-turn search — that would require loading each
+    // session's turns from the DB on every keystroke. Surface is enough to
+    // find the right chat by what it was about.
+    val filtered = remember(chats, query) {
+        val q = query.trim()
+        if (q.isBlank()) chats
+        else chats.filter { c ->
+            c.title?.contains(q, ignoreCase = true) == true ||
+                c.lastMessage?.contains(q, ignoreCase = true) == true ||
+                viewModel.agentById(c.agentId)?.name?.contains(q, ignoreCase = true) == true
+        }
+    }
 
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
@@ -407,6 +423,36 @@ private fun ChatsTab(viewModel: MainViewModel, userDocViewModel: UserDocumentVie
         Spacer(Modifier.height(4.dp))
         Text("Chats", style = KnitTheme.typography.h1, color = KnitTheme.colors.ink)
 
+        if (chats.isNotEmpty()) {
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = {
+                    Text("Search chats", style = KnitTheme.typography.body, color = KnitTheme.colors.mist)
+                },
+                trailingIcon = if (query.isNotEmpty()) {
+                    {
+                        TextButton(
+                            onClick = { query = "" },
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                        ) {
+                            Text("✕", style = KnitTheme.typography.body, color = KnitTheme.colors.smoke)
+                        }
+                    }
+                } else null,
+                textStyle = KnitTheme.typography.body,
+                shape = RoundedCornerShape(KnitTheme.radius.md),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = KnitTheme.colors.borderFocused,
+                    unfocusedBorderColor = KnitTheme.colors.borderEmphasized,
+                    focusedContainerColor = KnitTheme.colors.surfaceWhite,
+                    unfocusedContainerColor = KnitTheme.colors.surfaceWhite,
+                ),
+            )
+        }
+
         if (chats.isEmpty()) {
             Spacer(Modifier.height(24.dp))
             Text(
@@ -414,8 +460,15 @@ private fun ChatsTab(viewModel: MainViewModel, userDocViewModel: UserDocumentVie
                 style = KnitTheme.typography.body,
                 color = KnitTheme.colors.smoke,
             )
+        } else if (filtered.isEmpty()) {
+            Spacer(Modifier.height(24.dp))
+            Text(
+                "No chats match \"${query.trim()}\".",
+                style = KnitTheme.typography.body,
+                color = KnitTheme.colors.smoke,
+            )
         } else {
-            chats.forEach { summary ->
+            filtered.forEach { summary ->
                 val agent = viewModel.agentById(summary.agentId)
                 if (agent != null) {
                     val subtitle = subtitleFor(agent, summary, library)
