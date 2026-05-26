@@ -26,6 +26,9 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -39,6 +42,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -46,6 +50,47 @@ import com.privateai.gallery.agent.AgentSpec
 import com.privateai.gallery.ui.theme.KnitTheme
 import kotlinx.coroutines.launch
 import java.util.UUID
+
+private data class AgentTemplate(
+    val icon: String,
+    val name: String,
+    val description: String,
+    val systemPrompt: String,
+    val usesTools: Boolean = false,
+    val examples: List<String> = emptyList(),
+)
+
+private val AGENT_TEMPLATES = listOf(
+    AgentTemplate(
+        icon = "🤖",
+        name = "General Assistant",
+        description = "Everyday questions, tasks, and conversations",
+        systemPrompt = "You are a helpful, friendly assistant. Answer clearly and concisely. If you are unsure about something, say so.",
+        examples = listOf("What can you help me with?", "Summarise this in 3 bullet points", "Explain this simply"),
+    ),
+    AgentTemplate(
+        icon = "🔍",
+        name = "Research Agent",
+        description = "Searches the web, reads pages, summarises findings",
+        systemPrompt = "You are a research assistant. When the user asks for information, use your tools to fetch up-to-date data from the web, Wikipedia, and news sources. Always cite where information came from and keep answers factual.",
+        usesTools = true,
+        examples = listOf("What's the latest news on…", "Research and summarise…", "Find today's weather in…"),
+    ),
+    AgentTemplate(
+        icon = "💻",
+        name = "Coding Helper",
+        description = "Code review, debugging, and explanations",
+        systemPrompt = "You are an expert software engineer. Help the user write, debug, and improve code. Explain your reasoning step by step. Use code blocks for all code. When asked for a visual or interactive example, produce a self-contained HTML/CSS/JS snippet.",
+        examples = listOf("Review this code", "Why is this bug happening?", "Rewrite this to be cleaner"),
+    ),
+    AgentTemplate(
+        icon = "✍️",
+        name = "Writing Coach",
+        description = "Drafting, editing, and improving written content",
+        systemPrompt = "You are a skilled writing coach and editor. Help the user draft, refine, and improve their writing. Match the user's desired tone — professional, casual, persuasive, or creative. Give specific, actionable feedback.",
+        examples = listOf("Improve this paragraph", "Write a professional email about…", "Make this more concise"),
+    ),
+)
 
 @Composable
 fun CreateAgentScreen(
@@ -163,6 +208,56 @@ fun CreateAgentScreen(
                     .padding(horizontal = 20.dp, vertical = 20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
+                // Quick-start templates — only shown when creating a new agent
+                if (!isEdit) {
+                    SectionHeader("START FROM A TEMPLATE")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        AGENT_TEMPLATES.forEach { tmpl ->
+                            Column(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(KnitTheme.radius.md))
+                                    .background(
+                                        if (name == tmpl.name) KnitTheme.colors.plum50
+                                        else KnitTheme.colors.surfaceWhite
+                                    )
+                                    .border(
+                                        BorderStroke(
+                                            if (name == tmpl.name) 1.5.dp else 0.5.dp,
+                                            if (name == tmpl.name) KnitTheme.colors.brandPrimary
+                                            else KnitTheme.colors.borderDefault,
+                                        ),
+                                        RoundedCornerShape(KnitTheme.radius.md),
+                                    )
+                                    .clickable {
+                                        icon = tmpl.icon
+                                        name = tmpl.name
+                                        description = tmpl.description
+                                        systemPrompt = tmpl.systemPrompt
+                                        usesTools = tmpl.usesTools
+                                        examples.clear()
+                                        tmpl.examples.forEach { examples.add(it) }
+                                    }
+                                    .padding(8.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Text(tmpl.icon, style = KnitTheme.typography.h2)
+                                Text(
+                                    tmpl.name.split(" ").first(),
+                                    style = KnitTheme.typography.caption,
+                                    color = KnitTheme.colors.ink,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                )
+                            }
+                        }
+                    }
+                    SectionHeader("OR FILL IN MANUALLY")
+                }
+
                 // Icon + Name row
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

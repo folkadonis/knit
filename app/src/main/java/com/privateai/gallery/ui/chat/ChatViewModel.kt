@@ -447,7 +447,10 @@ class ChatViewModel @Inject constructor(
                 return output
             }
 
+            // Show which tool is running while we wait for the result.
+            updateLive("🔧 `${call.tool}`…")
             val result = tools.dispatch(call.tool, call.args)
+            updateLive("")   // clear before the model starts its next reply
             turns += "assistant" to output
             turns += "user" to "Tool result for ${call.tool}: $result. Now reply to the user in plain language."
             iterations++

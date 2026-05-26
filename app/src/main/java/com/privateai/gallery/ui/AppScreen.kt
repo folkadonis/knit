@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.LaunchedEffect
@@ -70,6 +71,8 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
     when (val s = state) {
         is AppState.CheckingModel -> Centered { LoadingBlock("Checking your model") }
         is AppState.LoadingModel -> Centered { LoadingBlock("Warming up the model") }
+
+        is AppState.Onboarding -> OnboardingScreen(onDone = { viewModel.finishOnboarding() })
 
         is AppState.ChoosingModel -> ChoosingModelScreen(state = s, viewModel = viewModel)
 
@@ -1647,4 +1650,109 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1_000_000 -> "%.1f MB".format(bytes / 1_000_000.0)
     bytes >= 1_000 -> "%.0f KB".format(bytes / 1_000.0)
     else -> "$bytes B"
+}
+
+// ---------------------------------------------------------------------------
+// Onboarding
+// ---------------------------------------------------------------------------
+
+private data class OnboardingPage(val emoji: String, val title: String, val body: String)
+
+private val ONBOARDING_PAGES = listOf(
+    OnboardingPage(
+        emoji = "🔒",
+        title = "Completely private",
+        body = "Your conversations never leave this device. The AI runs entirely on-device — no cloud, no servers, no accounts.",
+    ),
+    OnboardingPage(
+        emoji = "✈️",
+        title = "Works offline",
+        body = "Once the model is downloaded, Knit works in airplane mode. No Wi-Fi needed to chat, think, or create.",
+    ),
+    OnboardingPage(
+        emoji = "🤖",
+        title = "Your agents, your rules",
+        body = "Create agents for any task — research, writing, coding, or daily questions. Give each one a custom personality and knowledge base.",
+    ),
+)
+
+@Composable
+private fun OnboardingScreen(onDone: () -> Unit) {
+    var page by remember { mutableStateOf(0) }
+    val current = ONBOARDING_PAGES[page]
+    val isLast = page == ONBOARDING_PAGES.size - 1
+
+    Surface(modifier = Modifier.fillMaxSize(), color = KnitTheme.colors.backgroundApp) {
+        Column(
+            modifier = Modifier.fillMaxSize().padding(horizontal = 32.dp, vertical = 48.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.weight(1f))
+
+            // Page indicator dots
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                ONBOARDING_PAGES.indices.forEach { i ->
+                    Box(
+                        modifier = Modifier
+                            .size(if (i == page) 20.dp else 6.dp, 6.dp)
+                            .clip(androidx.compose.foundation.shape.RoundedCornerShape(3.dp))
+                            .background(
+                                if (i == page) KnitTheme.colors.brandPrimary else KnitTheme.colors.borderDefault
+                            ),
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(40.dp))
+
+            Text(
+                current.emoji,
+                style = KnitTheme.typography.h1.copy(fontSize = 64.sp),
+            )
+
+            Spacer(Modifier.height(24.dp))
+
+            Text(
+                current.title,
+                style = KnitTheme.typography.h1,
+                color = KnitTheme.colors.ink,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+
+            Spacer(Modifier.height(16.dp))
+
+            Text(
+                current.body,
+                style = KnitTheme.typography.body,
+                color = KnitTheme.colors.smoke,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            )
+
+            Spacer(Modifier.weight(1f))
+
+            androidx.compose.material3.Button(
+                onClick = { if (isLast) onDone() else page++ },
+                modifier = Modifier.fillMaxWidth(),
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(KnitTheme.radius.md),
+                colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                    containerColor = KnitTheme.colors.brandPrimary,
+                ),
+            ) {
+                Text(
+                    if (isLast) "Get started" else "Next",
+                    style = KnitTheme.typography.body,
+                    color = KnitTheme.colors.cream,
+                    modifier = Modifier.padding(vertical = 4.dp),
+                )
+            }
+
+            if (!isLast) {
+                TextButton(onClick = onDone) {
+                    Text("Skip", color = KnitTheme.colors.smoke, style = KnitTheme.typography.caption)
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+        }
+    }
 }

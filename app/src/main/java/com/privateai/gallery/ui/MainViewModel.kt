@@ -46,6 +46,8 @@ enum class MainTab { Home, Chats, Settings }
  *  not a tab — it temporarily replaces the tab strip. */
 sealed interface AppState {
     data object CheckingModel : AppState
+    /** First-launch welcome sequence — shown once, before the model picker. */
+    data object Onboarding : AppState
     data class ChoosingModel(val models: List<ModelSpec>, val downloadedIds: Set<String>) : AppState
     data class Downloading(val percent: Int, val downloadedBytes: Long, val totalBytes: Long) : AppState
     data object LoadingModel : AppState
@@ -160,6 +162,12 @@ class MainViewModel @Inject constructor(
     /** Re-runs the initial presence check. */
     fun retry() = checkModel()
 
+    /** Marks onboarding done and proceeds to the model picker. */
+    fun finishOnboarding() {
+        prefs.edit().putBoolean(KEY_ONBOARDING_DONE, true).apply()
+        _state.value = AppState.ChoosingModel(availableModels(), downloadedIds())
+    }
+
     private fun checkModel() {
         downloadJob?.cancel()
         _state.value = AppState.CheckingModel
@@ -172,6 +180,8 @@ class MainViewModel @Inject constructor(
             ) {
                 modelSpec = saved
                 loadModel()
+            } else if (!prefs.getBoolean(KEY_ONBOARDING_DONE, false)) {
+                _state.value = AppState.Onboarding
             } else {
                 _state.value = AppState.ChoosingModel(availableModels(), downloadedIds())
             }
@@ -591,5 +601,6 @@ class MainViewModel @Inject constructor(
     private companion object {
         const val KEY_WIFI_ONLY = "wifi_only_downloads"
         const val KEY_SELECTED_AGENT = "selected_agent_id"
+        const val KEY_ONBOARDING_DONE = "onboarding_done"
     }
 }
