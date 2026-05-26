@@ -61,7 +61,13 @@ class MainViewModel @Inject constructor(
     private val loadedModel: LoadedModelState,
     private val sideloaded: SideloadedModelStore,
     private val conversations: ConversationStore,
+    private val favoriteAgents: com.privateai.gallery.data.FavoriteAgents,
 ) : ViewModel() {
+
+    /** Set of agent IDs the user has starred. UI sorts these to the top. */
+    val favoriteAgentIds: StateFlow<Set<String>> = favoriteAgents.ids
+
+    fun toggleFavoriteAgent(agentId: String) = favoriteAgents.toggle(agentId)
 
     private val _state = MutableStateFlow<AppState>(AppState.CheckingModel)
     val state: StateFlow<AppState> = _state.asStateFlow()

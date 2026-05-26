@@ -296,7 +296,21 @@ private fun HomeTab(
             style = KnitTheme.typography.overline,
             color = KnitTheme.colors.smoke,
         )
-        agents.forEach { agent -> AgentCard(agent, onClick = { onAgentClick(agent) }) }
+        val favorites by mainViewModel.favoriteAgentIds.collectAsState()
+        // Sort favorites to the top while preserving the original catalog
+        // order within each group. Stable: gives a predictable position to
+        // a newly-favorited agent without shuffling the rest.
+        val sorted = remember(agents, favorites) {
+            agents.sortedByDescending { it.agentId in favorites }
+        }
+        sorted.forEach { agent ->
+            AgentCard(
+                agent = agent,
+                isFavorite = agent.agentId in favorites,
+                onClick = { onAgentClick(agent) },
+                onLongClick = { mainViewModel.toggleFavoriteAgent(agent.agentId) },
+            )
+        }
     }
 }
 
@@ -693,9 +707,21 @@ private fun RenameSessionDialog(
  * to its right.
  */
 @Composable
-private fun AgentCard(agent: AgentSpec, onClick: () -> Unit) {
+@OptIn(ExperimentalFoundationApi::class)
+private fun AgentCard(
+    agent: AgentSpec,
+    isFavorite: Boolean = false,
+    onClick: () -> Unit,
+    onLongClick: (() -> Unit)? = null,
+) {
     Card(
-        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),
+        modifier = Modifier
+            .fillMaxWidth()
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+                onLongClickLabel = "Toggle favorite",
+            ),
         shape = RoundedCornerShape(KnitTheme.radius.lg),
         colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.surfaceWhite),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
@@ -730,6 +756,14 @@ private fun AgentCard(agent: AgentSpec, onClick: () -> Unit) {
                     agent.description,
                     style = KnitTheme.typography.caption,
                     color = KnitTheme.colors.smoke,
+                )
+            }
+            if (isFavorite) {
+                Text(
+                    "★",
+                    style = KnitTheme.typography.h3,
+                    color = KnitTheme.colors.brandAccent,
+                    modifier = Modifier.padding(start = 8.dp),
                 )
             }
         }
