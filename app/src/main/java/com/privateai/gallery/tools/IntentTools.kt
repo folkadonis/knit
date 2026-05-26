@@ -98,6 +98,31 @@ fun setTimerTool(context: Context): Tool = Tool(
     },
 )
 
+fun shareContentTool(context: Context): Tool = Tool(
+    name = "share_content",
+    description = "Opens the Android share sheet to share text via any app (WhatsApp, Telegram, email, etc.). " +
+        "Args: text (required), title (optional, shown as share dialog title).",
+    example = """{"tool":"share_content","args":{"text":"Check this out: https://example.com","title":"Share link"}}""",
+    execute = { args ->
+        val text = args["text"]?.jsonPrimitive?.contentOrNull
+            ?: throw IllegalArgumentException("missing 'text'")
+        val title = args["title"]?.jsonPrimitive?.contentOrNull ?: "Share"
+        val intent = Intent.createChooser(
+            Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, text)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            },
+            title,
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        context.startActivity(intent)
+        buildJsonObject {
+            put("launched", JsonPrimitive(true))
+            put("text_length", JsonPrimitive(text.length))
+        }
+    },
+)
+
 fun setAlarmTool(context: Context): Tool = Tool(
     name = "set_alarm",
     description = "Sets an alarm using the clock app. " +

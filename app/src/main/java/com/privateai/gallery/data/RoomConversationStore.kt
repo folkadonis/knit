@@ -129,4 +129,27 @@ class RoomConversationStore @Inject constructor(
             db.conversations().deleteForAgentsNotIn(knownIds.toList())
         }
     }
+
+    override suspend fun searchConversations(query: String, limit: Int): List<ConversationSearchResult> {
+        val seen = mutableSetOf<String>()
+        val results = mutableListOf<ConversationSearchResult>()
+        // Search turn content first (most relevant).
+        val turnHits = db.turns().searchContent(query, limit)
+        for (hit in turnHits) {
+            val conv = db.conversations().findById(hit.conversationId) ?: continue
+            if (seen.add(conv.conversationId)) {
+                val snippet = hit.content.trim().take(120).let {
+                    if (hit.content.length > 120) "$it…" else it
+                }
+                results += ConversationSearchResult(
+                    agentId = conv.agentId,
+                    title = conv.title,
+                    updatedAt = conv.updatedAt,
+                    snippet = snippet,
+                )
+            }
+            if (results.size >= limit) return results
+        }
+        return results
+    }
 }

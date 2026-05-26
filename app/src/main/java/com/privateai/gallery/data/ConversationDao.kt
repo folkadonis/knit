@@ -42,6 +42,9 @@ interface ConversationDao {
      *  to purge sessions that belong to deleted or never-created agents. */
     @Query("DELETE FROM conversations WHERE agent_id NOT IN (:knownIds)")
     suspend fun deleteForAgentsNotIn(knownIds: List<String>)
+
+    @Query("SELECT * FROM conversations WHERE conversationId = :id LIMIT 1")
+    suspend fun findById(id: String): ConversationEntity?
 }
 
 @Dao
@@ -59,4 +62,12 @@ interface TurnDao {
      *  used by regenerate to drop the last assistant reply before re-running. */
     @Query("DELETE FROM turns WHERE conversation_id = :conversationId AND position = (SELECT MAX(position) FROM turns WHERE conversation_id = :conversationId)")
     suspend fun deleteLast(conversationId: String)
+
+    @Query("SELECT conversation_id, content FROM turns WHERE content LIKE '%' || :query || '%' ORDER BY created_at DESC LIMIT :limit")
+    suspend fun searchContent(query: String, limit: Int): List<TurnSnippet>
 }
+
+data class TurnSnippet(
+    @androidx.room.ColumnInfo(name = "conversation_id") val conversationId: String,
+    val content: String,
+)

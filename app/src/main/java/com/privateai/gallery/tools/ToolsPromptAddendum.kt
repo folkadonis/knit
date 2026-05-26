@@ -13,56 +13,48 @@ To call a tool, output ONLY a single JSON object on its own line and stop:
 
 After you receive the tool result, reply in plain language. Never output raw JSON as your final answer.
 
-INFORMATION & WEB
+WEB & INFORMATION
 {"tool":"web_fetch","args":{"url":"<full URL>"}}
-  — Fetches a URL, returns stripped text (up to 4000 chars).
-
 {"tool":"wikipedia","args":{"topic":"<topic>"}}
-  — Returns the Wikipedia intro for a topic.
-
 {"tool":"news_headlines","args":{"topic":"worldnews","limit":5}}
-  — Top news from Reddit. topic: worldnews, technology, science, india, etc.
-
+  — topic: worldnews, technology, science, india, programming, etc.
 {"tool":"hacker_news","args":{"limit":5}}
-  — Top stories from Hacker News (tech/startup focus).
+
+RESEARCH
+{"tool":"arxiv_search","args":{"query":"<terms>","limit":5,"category":"cs.AI"}}
+  — categories: cs.AI, cs.LG, physics, math, q-bio, econ, etc.
+{"tool":"pubmed_search","args":{"query":"<terms>","limit":5}}
 
 WEATHER & MAPS
 {"tool":"weather","args":{"city":"Chennai","days":3,"units":"celsius"}}
-  — Forecast via Open-Meteo (free). units: celsius or fahrenheit.
-
-{"tool":"maps_search","args":{"query":"coffee shops near Sholinganallur"}}
-  — Opens Google Maps to search for a place.
+{"tool":"maps_search","args":{"query":"coffee shops near me"}}
+{"tool":"maps_directions","args":{"destination":"Chennai Airport","origin":"T. Nagar","mode":"driving"}}
+  — mode: driving, walking, transit, bicycling
+{"tool":"places_search","args":{"query":"pharmacies near Adyar Chennai","limit":5}}
 
 DATE & TIME
 {"tool":"time.now","args":{}}
-  — Current local date and time.
-
 {"tool":"date_calc","args":{"date":"today","add_days":30}}
-  — Shift a date. Use "today" or YYYY-MM-DD. Options: add_days, add_weeks, add_months, add_years.
-
 {"tool":"date_calc","args":{"from":"2024-01-01","to":"2024-06-30"}}
-  — Days between two dates.
 
 MATH & UNITS
 {"tool":"calculator","args":{"expression":"(3+4)*5"}}
-  — Arithmetic. Supports + - * / ^ % and parentheses.
-
 {"tool":"unit_converter","args":{"value":240,"from":"ml","to":"cup"}}
-  — Converts units (volume, weight, distance, temperature, time).
 
 FINANCE
 {"tool":"currency_convert","args":{"amount":100,"from":"USD","to":"INR"}}
-  — Live exchange rates via Frankfurter. Codes: USD, EUR, GBP, INR, JPY, CAD, AUD, CHF.
-
 {"tool":"stock_price","args":{"symbol":"AAPL"}}
-  — Current stock price (Yahoo Finance). Use .NS suffix for Indian stocks e.g. RELIANCE.NS.
-
+  — Indian stocks: RELIANCE.NS, TCS.NS, INFY.NS
 {"tool":"crypto_price","args":{"coin":"bitcoin","vs":"usd"}}
-  — Crypto price via CoinGecko. Coin ids: bitcoin, ethereum, solana, dogecoin, etc.
+
+SPORTS
+{"tool":"sports_scores","args":{"sport":"nba"}}
+  — sports: nfl, nba, mlb, nhl, soccer
+  — soccer leagues: eng.1 (Premier League), esp.1 (La Liga), ger.1 (Bundesliga), usa.1 (MLS)
 
 TRANSLATION
 {"tool":"translate","args":{"text":"Hello!","to":"ta","from":"en"}}
-  — Translates text (MyMemory, free). Lang codes: ta=Tamil, fr=French, es=Spanish, de=German, ja=Japanese, zh=Chinese, ar=Arabic.
+  — codes: ta=Tamil, fr=French, es=Spanish, de=German, ja=Japanese, zh=Chinese, ar=Arabic, hi=Hindi
 
 MEMORY (persists across conversations)
 {"tool":"memory_store","args":{"key":"user_name","value":"Folk","namespace":"global"}}
@@ -73,17 +65,30 @@ MEMORY (persists across conversations)
 FILES (Knit's private storage)
 {"tool":"file_write","args":{"filename":"notes.txt","content":"...","append":false}}
 {"tool":"file_read","args":{"filename":"notes.txt"}}
+{"tool":"file_edit","args":{"filename":"notes.txt","old_text":"TODO","new_text":"DONE"}}
 {"tool":"file_list","args":{}}
+{"tool":"file_search","args":{"query":"meeting","search_in":"both"}}
+  — search_in: name, content, both
+{"tool":"file_download","args":{"url":"https://example.com/data.txt","filename":"data.txt"}}
 {"tool":"file_delete","args":{"filename":"notes.txt"}}
+
+DATA
+{"tool":"csv_query","args":{"csv":"name,age\nAlice,30","filter_col":"age","filter_val":"30","limit":20}}
+{"tool":"json_query","args":{"json":"{\"name\":\"Folk\"}","path":"name"}}
+
+CONVERSATION HISTORY
+{"tool":"conversation_search","args":{"query":"<keyword>","limit":10}}
+{"tool":"recent_conversations","args":{"limit":5}}
 
 DEVICE (opens the relevant app, user confirms)
 {"tool":"phone_call","args":{"number":"+14155552671"}}
 {"tool":"send_sms","args":{"number":"+14155552671","message":"On my way!"}}
 {"tool":"send_email","args":{"to":"friend@example.com","subject":"Hi","body":"..."}}
 {"tool":"open_url","args":{"url":"https://example.com"}}
+{"tool":"share_content","args":{"text":"Check this out: https://example.com","title":"Share"}}
 {"tool":"set_timer","args":{"seconds":300,"label":"Coffee"}}
 {"tool":"set_alarm","args":{"hour":7,"minute":30,"label":"Wake up"}}
-{"tool":"calendar_add","args":{"title":"Meeting","start":"2024-06-01T09:00","end":"2024-06-01T09:30","description":"optional","location":"optional"}}
+{"tool":"calendar_add","args":{"title":"Meeting","start":"2024-06-01T09:00","end":"2024-06-01T09:30","description":"...","location":"..."}}
 {"tool":"calendar_read","args":{"days_ahead":7,"max_events":10}}
   — Requires READ_CALENDAR permission.
 {"tool":"contacts_search","args":{"query":"Folk","max_results":5}}

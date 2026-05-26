@@ -77,4 +77,15 @@ interface ConversationStore {
     /** Removes all sessions whose agentId is not in [knownIds]. Used to
      *  clean up sessions from deleted or removed agents. */
     suspend fun deleteOrphanedSessions(knownIds: Set<String>)
+
+    /** Full-text search across conversation titles and turn content.
+     *  Returns up to [limit] matching conversations with a content snippet. */
+    suspend fun searchConversations(query: String, limit: Int = 10): List<ConversationSearchResult>
 }
+
+data class ConversationSearchResult(
+    val agentId: String,
+    val title: String?,
+    val updatedAt: Long,
+    val snippet: String,
+)

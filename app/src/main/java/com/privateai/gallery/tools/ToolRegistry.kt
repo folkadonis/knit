@@ -2,6 +2,7 @@ package com.privateai.gallery.tools
 
 import android.content.Context
 import com.privateai.gallery.data.AgentMemoryStore
+import com.privateai.gallery.data.ConversationStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -58,6 +59,7 @@ class RealToolRegistry @Inject constructor(
     private val cloudConfig: CloudToolsConfig,
     @ApplicationContext private val context: Context,
     private val memoryStore: AgentMemoryStore,
+    private val conversations: ConversationStore,
 ) : ToolRegistry {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -103,6 +105,25 @@ class RealToolRegistry @Inject constructor(
         fileWriteTool(context),
         fileListTool(context),
         fileDeleteTool(context),
+        fileEditTool(context),
+        fileSearchTool(context),
+        fileDownloadTool(context),
+        // Places & directions
+        placesSearchTool(context),
+        mapsDirectionsTool(context),
+        // Research
+        arxivSearchTool(),
+        pubmedSearchTool(),
+        // Sports
+        sportsTool(),
+        // Data parsing
+        csvQueryTool(),
+        jsonQueryTool(),
+        // Share
+        shareContentTool(context),
+        // Conversation history
+        conversationSearchTool(conversations),
+        recentConversationsTool(conversations),
     ).associateBy { it.name }
 
     /**
