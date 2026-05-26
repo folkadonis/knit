@@ -31,6 +31,12 @@ class FavoriteAgents @Inject constructor(
 
     fun isFavorite(agentId: String): Boolean = agentId in _ids.value
 
+    fun remove(agentId: String) {
+        val next = _ids.value - agentId
+        _ids.value = next
+        prefs.edit().putStringSet(KEY_IDS, next).apply()
+    }
+
     private fun loadIds(): Set<String> =
         prefs.getStringSet(KEY_IDS, emptySet())?.toSet() ?: emptySet()
 

@@ -7,6 +7,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -17,6 +18,7 @@ import javax.inject.Singleton
 interface KnowledgeAugmenter {
     suspend fun augment(agentId: String, systemPrompt: String, query: String): String
     fun hasKnowledge(agentId: String): Boolean
+    fun invalidateCache(agentId: String) {}
 }
 
 /**
@@ -63,23 +65,42 @@ class KnowledgeService @Inject constructor(
         }
     }
 
-    /** True if the given agent has any bundled or imported knowledge configured. */
+    /** True if the given agent has any bundled, imported, or custom knowledge configured. */
     override fun hasKnowledge(agentId: String): Boolean =
-        knowledgeFileByAgent.containsKey(agentId) || agentId == byoAgentId
+        knowledgeFileByAgent.containsKey(agentId) ||
+        agentId == byoAgentId ||
+        customKnowledgeFile(agentId).exists()
+
+    override fun invalidateCache(agentId: String) {
+        indexes.remove(agentId)
+    }
+
+    private fun customKnowledgeFile(agentId: String): File =
+        File(context.filesDir, "agent_kb/$agentId.txt")
 
     private suspend fun retrieverFor(agentId: String): Retriever? {
         if (agentId == byoAgentId) {
-            // Delegate to the user-doc store; rebuild is handled there.
             return userDocs.retriever()
         }
-        val filename = knowledgeFileByAgent[agentId] ?: return null
-        // Build under a mutex so two concurrent send()s can't build the same
-        // index twice on the first hit.
+        val filename = knowledgeFileByAgent[agentId]
+        if (filename != null) {
+            lock.withLock {
+                indexes[agentId]?.let { return it }
+                val text = withContext(Dispatchers.IO) {
+                    context.assets.open("knowledge/$filename").bufferedReader().use { it.readText() }
+                }
+                val chunks = Chunker.chunk(text)
+                val built = Bm25Index(chunks)
+                indexes[agentId] = built
+                return built
+            }
+        }
+        // Custom agent knowledge stored in private files dir.
+        val customFile = customKnowledgeFile(agentId)
+        if (!customFile.exists()) return null
         lock.withLock {
             indexes[agentId]?.let { return it }
-            val text = withContext(Dispatchers.IO) {
-                context.assets.open("knowledge/$filename").bufferedReader().use { it.readText() }
-            }
+            val text = withContext(Dispatchers.IO) { customFile.readText() }
             val chunks = Chunker.chunk(text)
             val built = Bm25Index(chunks)
             indexes[agentId] = built

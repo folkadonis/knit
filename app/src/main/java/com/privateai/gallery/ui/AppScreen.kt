@@ -92,6 +92,11 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
 
         is AppState.Tab -> TabShell(state = s, viewModel = viewModel)
 
+        is AppState.CreatingAgent -> CreateAgentScreen(
+            editingAgent = s.editing,
+            viewModel = viewModel,
+        )
+
         is AppState.Chatting -> ChattingScreen(
             agent = s.agent,
             sessionId = s.sessionId,
@@ -152,7 +157,6 @@ private fun TabShell(state: AppState.Tab, viewModel: MainViewModel) {
         ) { tab ->
             when (tab) {
                 MainTab.Home -> HomeTab(
-                    agents = state.agents,
                     modelName = viewModel.currentModelName,
                     onAgentClick = { viewModel.selectAgent(it) },
                     onSwitchModel = { viewModel.switchModel() },
@@ -210,107 +214,227 @@ private fun BottomNavItem(label: String, selected: Boolean, onClick: () -> Unit)
 }
 
 /**
- * Home tab: greeting overline + title, currently-loaded model card, then the
- * agent gallery. Replaces the previous "ChoosingAgent" screen.
+ * Home tab: greeting, model card, briefing, then the user's agent gallery.
+ * A "+" FAB at the bottom right opens the agent creation screen.
  */
 @Composable
 private fun HomeTab(
-    agents: List<AgentSpec>,
     modelName: String?,
     onAgentClick: (AgentSpec) -> Unit,
     onSwitchModel: () -> Unit,
     mainViewModel: MainViewModel = hiltViewModel(),
 ) {
     val briefing by mainViewModel.briefing.collectAsState()
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Text(
-            "WOVEN IN",
-            style = KnitTheme.typography.overline,
-            color = KnitTheme.colors.smoke,
-        )
-        Spacer(Modifier.height(4.dp))
-        Text(
-            "What needs you today?",
-            style = KnitTheme.typography.h1,
-            color = KnitTheme.colors.ink,
-        )
+    val agents by mainViewModel.agents.collectAsState()
+    val favorites by mainViewModel.favoriteAgentIds.collectAsState()
+    val sorted = remember(agents, favorites) {
+        agents.sortedByDescending { it.agentId in favorites }
+    }
 
-        Spacer(Modifier.height(8.dp))
+    // Long-press action dialog state
+    var actionTarget by remember { mutableStateOf<AgentSpec?>(null) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
 
-        // On-this-device model card (Plum 50 surface per spec).
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(KnitTheme.radius.lg),
-            colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.plum50),
-            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
-            border = BorderStroke(0.dp, KnitTheme.colors.plum50),
+    Box(modifier = Modifier.fillMaxSize()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            Text("WOVEN IN", style = KnitTheme.typography.overline, color = KnitTheme.colors.smoke)
+            Spacer(Modifier.height(4.dp))
+            Text("What needs you today?", style = KnitTheme.typography.h1, color = KnitTheme.colors.ink)
+            Spacer(Modifier.height(8.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(KnitTheme.radius.lg),
+                colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.plum50),
+                elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
+                border = BorderStroke(0.dp, KnitTheme.colors.plum50),
+            ) {
+                Row(
+                    modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(8.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(KnitTheme.colors.brandAccent),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("ON THIS DEVICE", style = KnitTheme.typography.overline, color = KnitTheme.colors.plum700)
+                        Text(modelName ?: "no model loaded", style = KnitTheme.typography.h3, color = KnitTheme.colors.plum900)
+                    }
+                    TextButton(onClick = onSwitchModel) {
+                        Text("Switch", color = KnitTheme.colors.plum900, style = KnitTheme.typography.caption)
+                    }
+                }
+            }
+
+            BriefingCard(
+                briefing = briefing,
+                onResume = { briefing.mostRecent?.let { mainViewModel.openChat(it) } },
+                onSeeAll = { mainViewModel.selectTab(MainTab.Chats) },
+            )
+
+            Spacer(Modifier.height(8.dp))
             Row(
-                modifier = Modifier.padding(14.dp).fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                // Peach dot — live agent indicator per spec.
-                Box(
-                    modifier = Modifier
-                        .size(8.dp)
-                        .clip(androidx.compose.foundation.shape.CircleShape)
-                        .background(KnitTheme.colors.brandAccent),
-                )
-                Spacer(Modifier.width(10.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        "ON THIS DEVICE",
-                        style = KnitTheme.typography.overline,
-                        color = KnitTheme.colors.plum700,
-                    )
-                    Text(
-                        modelName ?: "no model loaded",
-                        style = KnitTheme.typography.h3,
-                        color = KnitTheme.colors.plum900,
-                    )
+                Text("YOUR AGENTS", style = KnitTheme.typography.overline, color = KnitTheme.colors.smoke, modifier = Modifier.weight(1f))
+                TextButton(
+                    onClick = { mainViewModel.startCreatingAgent() },
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                ) {
+                    Text("+ New", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
                 }
-                TextButton(onClick = onSwitchModel) {
-                    Text(
-                        "Switch",
-                        color = KnitTheme.colors.plum900,
-                        style = KnitTheme.typography.caption,
+            }
+
+            if (agents.isEmpty()) {
+                Spacer(Modifier.height(16.dp))
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(KnitTheme.radius.lg),
+                    colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.surfaceWhite),
+                    border = BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+                    elevation = CardDefaults.cardElevation(0.dp),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(24.dp).fillMaxWidth(),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("No agents yet", style = KnitTheme.typography.h3, color = KnitTheme.colors.ink)
+                        Text(
+                            "Tap \"+ New\" to create your first agent. Give it a name, a system prompt, and optionally attach a knowledge file or enable tools.",
+                            style = KnitTheme.typography.body,
+                            color = KnitTheme.colors.smoke,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Button(
+                            onClick = { mainViewModel.startCreatingAgent() },
+                            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = KnitTheme.colors.brandPrimary),
+                            shape = RoundedCornerShape(KnitTheme.radius.md),
+                        ) {
+                            Text("Create agent", style = KnitTheme.typography.body)
+                        }
+                    }
+                }
+            } else {
+                sorted.forEach { agent ->
+                    AgentCard(
+                        agent = agent,
+                        isFavorite = agent.agentId in favorites,
+                        onClick = { onAgentClick(agent) },
+                        onLongClick = { actionTarget = agent },
                     )
                 }
             }
+
+            Spacer(Modifier.height(80.dp))
         }
 
-        BriefingCard(
-            briefing = briefing,
-            onResume = {
-                briefing.mostRecent?.let { mainViewModel.openChat(it) }
+        // FAB — bottom right
+        androidx.compose.material3.FloatingActionButton(
+            onClick = { mainViewModel.startCreatingAgent() },
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(20.dp),
+            containerColor = KnitTheme.colors.brandPrimary,
+            contentColor = KnitTheme.colors.cream,
+            shape = RoundedCornerShape(KnitTheme.radius.md),
+        ) {
+            Text("+", style = KnitTheme.typography.h2)
+        }
+    }
+
+    // Long-press actions dialog
+    actionTarget?.let { target ->
+        val isFav = target.agentId in favorites
+        AlertDialog(
+            onDismissRequest = { actionTarget = null },
+            title = { Text(target.name, style = KnitTheme.typography.h3) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            mainViewModel.toggleFavoriteAgent(target.agentId)
+                            actionTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (isFav) "★ Unfavorite" else "☆ Favorite",
+                            color = KnitTheme.colors.brandAccent,
+                            style = KnitTheme.typography.body,
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            mainViewModel.startEditingAgent(target)
+                            actionTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("✎ Edit", color = KnitTheme.colors.ink, style = KnitTheme.typography.body)
+                    }
+                    TextButton(
+                        onClick = {
+                            showDeleteConfirm = true
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Delete", color = androidx.compose.ui.graphics.Color(0xFFB00020), style = KnitTheme.typography.body)
+                    }
+                }
             },
-            onSeeAll = { mainViewModel.selectTab(MainTab.Chats) },
+            confirmButton = {},
+            dismissButton = {
+                TextButton(onClick = { actionTarget = null }) {
+                    Text("Cancel", color = KnitTheme.colors.smoke)
+                }
+            },
         )
+    }
 
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "YOUR AGENTS",
-            style = KnitTheme.typography.overline,
-            color = KnitTheme.colors.smoke,
+    // Delete confirmation
+    if (showDeleteConfirm) {
+        val target = actionTarget
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete agent?", style = KnitTheme.typography.h3) },
+            text = {
+                Text(
+                    "\"${target?.name}\" and its knowledge file will be removed. Past chats remain in the Chats tab.",
+                    style = KnitTheme.typography.body,
+                    color = KnitTheme.colors.smoke,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        target?.let { mainViewModel.deleteAgent(it.agentId) }
+                        showDeleteConfirm = false
+                        actionTarget = null
+                    },
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = androidx.compose.ui.graphics.Color(0xFFB00020),
+                    ),
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) {
+                    Text("Cancel", color = KnitTheme.colors.smoke)
+                }
+            },
         )
-        val favorites by mainViewModel.favoriteAgentIds.collectAsState()
-        // Sort favorites to the top while preserving the original catalog
-        // order within each group. Stable: gives a predictable position to
-        // a newly-favorited agent without shuffling the rest.
-        val sorted = remember(agents, favorites) {
-            agents.sortedByDescending { it.agentId in favorites }
-        }
-        sorted.forEach { agent ->
-            AgentCard(
-                agent = agent,
-                isFavorite = agent.agentId in favorites,
-                onClick = { onAgentClick(agent) },
-                onLongClick = { mainViewModel.toggleFavoriteAgent(agent.agentId) },
-            )
-        }
     }
 }
 

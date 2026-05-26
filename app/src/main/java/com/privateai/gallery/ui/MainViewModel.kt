@@ -9,12 +9,14 @@ import com.privateai.gallery.agent.AgentCatalog
 import com.privateai.gallery.agent.AgentSpec
 import com.privateai.gallery.data.ConversationStore
 import com.privateai.gallery.data.ConversationSummary
+import com.privateai.gallery.data.CustomAgentStore
 import com.privateai.gallery.inference.InferenceBackend
 import com.privateai.gallery.inference.InferenceService
 import com.privateai.gallery.inference.LoadedModelState
 import com.privateai.gallery.model.ModelCatalog
 import com.privateai.gallery.model.ModelSpec
 import com.privateai.gallery.model.SideloadedModelStore
+import com.privateai.gallery.rag.KnowledgeAugmenter
 import android.net.Uri
 import android.provider.OpenableColumns
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -33,6 +35,7 @@ import java.io.File
 import java.io.RandomAccessFile
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.UUID
 import javax.inject.Inject
 
 /** Which top-level tab is showing once a model is loaded. */
@@ -47,10 +50,12 @@ sealed interface AppState {
     data class Downloading(val percent: Int, val downloadedBytes: Long, val totalBytes: Long) : AppState
     data object LoadingModel : AppState
     /** Bottom-nav tab shell. The current tab decides what fills the body. */
-    data class Tab(val current: MainTab, val agents: List<AgentSpec>) : AppState
+    data class Tab(val current: MainTab) : AppState
     /** Drill-in chat for a single agent + a specific session. No bottom nav.
      *  [sessionId] of "" means "resume the most recent / default session". */
     data class Chatting(val agent: AgentSpec, val sessionId: String = "") : AppState
+    /** Full-screen agent creation/editing form. [editing] is null for new agents. */
+    data class CreatingAgent(val editing: AgentSpec? = null) : AppState
     data class Error(val message: String) : AppState
 }
 
@@ -62,12 +67,17 @@ class MainViewModel @Inject constructor(
     private val sideloaded: SideloadedModelStore,
     private val conversations: ConversationStore,
     private val favoriteAgents: com.privateai.gallery.data.FavoriteAgents,
+    private val customAgentStore: CustomAgentStore,
+    private val knowledge: KnowledgeAugmenter,
 ) : ViewModel() {
 
     /** Set of agent IDs the user has starred. UI sorts these to the top. */
     val favoriteAgentIds: StateFlow<Set<String>> = favoriteAgents.ids
 
     fun toggleFavoriteAgent(agentId: String) = favoriteAgents.toggle(agentId)
+
+    /** Live list of user-created agents. Observe this in the UI for real-time updates. */
+    val agents: StateFlow<List<AgentSpec>> = customAgentStore.agents
 
     private val _state = MutableStateFlow<AppState>(AppState.CheckingModel)
     val state: StateFlow<AppState> = _state.asStateFlow()
@@ -92,10 +102,8 @@ class MainViewModel @Inject constructor(
      *  picker reflects sideload adds/removes immediately. */
     private fun availableModels(): List<ModelSpec> = catalogModels + sideloaded.models.value
 
-    private val availableAgents: List<AgentSpec> = AgentCatalog.loadFromAssets(context)
-
     /** Look up an agent by id, for the Chats list which only has agent ids. */
-    fun agentById(id: String): AgentSpec? = availableAgents.firstOrNull { it.agentId == id }
+    fun agentById(id: String): AgentSpec? = customAgentStore.agents.value.firstOrNull { it.agentId == id }
 
     /**
      * Resolves which session to open for an (agent, context). If a prior
@@ -218,14 +226,62 @@ class MainViewModel @Inject constructor(
      *  resuming the same chat. */
     fun backToAgents() {
         prefs.edit().remove(KEY_SELECTED_AGENT).apply()
-        _state.value = AppState.Tab(MainTab.Home, availableAgents)
+        _state.value = AppState.Tab(MainTab.Home)
     }
+
+    /** Opens the agent creation form for a new agent. */
+    fun startCreatingAgent() {
+        _state.value = AppState.CreatingAgent(editing = null)
+    }
+
+    /** Opens the agent editing form pre-filled with [agent]. */
+    fun startEditingAgent(agent: AgentSpec) {
+        _state.value = AppState.CreatingAgent(editing = agent)
+    }
+
+    /**
+     * Persists a new or edited agent and its optional knowledge text.
+     * Knowledge is written to `files/agent_kb/<agentId>.txt` so
+     * [KnowledgeAugmenter] can serve it on the next chat turn.
+     */
+    fun saveAgent(spec: AgentSpec, knowledgeText: String?, isEdit: Boolean) {
+        if (knowledgeText != null) {
+            val dir = File(context.filesDir, "agent_kb")
+            dir.mkdirs()
+            File(dir, "${spec.agentId}.txt").writeText(knowledgeText)
+            knowledge.invalidateCache(spec.agentId)
+        }
+        if (isEdit) customAgentStore.update(spec) else customAgentStore.add(spec)
+        _state.value = AppState.Tab(MainTab.Home)
+    }
+
+    /** Removes a custom agent and its knowledge file, then returns to Home. */
+    fun deleteAgent(agentId: String) {
+        customAgentStore.remove(agentId)
+        knowledge.invalidateCache(agentId)
+        File(context.filesDir, "agent_kb/$agentId.txt").delete()
+        favoriteAgents.remove(agentId)
+        _state.value = AppState.Tab(MainTab.Home)
+    }
+
+    /** Reads a document URI as plain text on IO dispatcher. Returns null on error. */
+    suspend fun readKnowledgeFile(uri: Uri): String? = withContext(Dispatchers.IO) {
+        runCatching {
+            context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+        }.getOrNull()
+    }
+
+    /** Exposes the knowledge cache dir so the UI can check for existing files. */
+    fun getKnowledgeDir(): java.io.File = File(context.filesDir, "agent_kb")
+
+    /** Exposes the knowledge augmenter so the UI can call invalidateCache. */
+    val knowledgeAugmenter: KnowledgeAugmenter get() = knowledge
 
     /** Switches the active bottom-nav tab. Triggers a refresh of the chats
      *  list when navigating into Chats so the list reflects whatever the
      *  user did in chat since the last visit. */
     fun selectTab(tab: MainTab) {
-        _state.value = AppState.Tab(tab, availableAgents)
+        _state.value = AppState.Tab(tab)
         if (tab == MainTab.Chats) refreshChats()
     }
 
@@ -277,14 +333,14 @@ class MainViewModel @Inject constructor(
     /** Backwards-compat entry point used by older call sites: opens the
      *  Settings tab if a model is loaded. */
     fun openSettings() {
-        _state.value = AppState.Tab(MainTab.Settings, availableAgents)
+        _state.value = AppState.Tab(MainTab.Settings)
     }
 
     /** Backwards-compat: closes settings → returns to Home (or the model
      *  picker if there's no loaded model). */
     fun closeSettings() {
         _state.value = if (modelSpec != null) {
-            AppState.Tab(MainTab.Home, availableAgents)
+            AppState.Tab(MainTab.Home)
         } else {
             AppState.ChoosingModel(availableModels(), downloadedIds())
         }
@@ -489,11 +545,11 @@ class MainViewModel @Inject constructor(
             // present; first-time users (or anyone who explicitly backed out
             // via the chat's Agents button) get the picker.
             val savedAgentId = prefs.getString(KEY_SELECTED_AGENT, null)
-            val savedAgent = savedAgentId?.let { id -> availableAgents.firstOrNull { it.agentId == id } }
+            val savedAgent = savedAgentId?.let { id -> customAgentStore.agents.value.firstOrNull { it.agentId == id } }
             _state.value = if (savedAgent != null) {
                 AppState.Chatting(savedAgent)
             } else {
-                AppState.Tab(MainTab.Home, availableAgents)
+                AppState.Tab(MainTab.Home)
             }
             // The model is now loaded in-process. Start the foreground service exactly
             // once to keep this process (and the model) alive across backgrounding.
