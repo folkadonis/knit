@@ -98,6 +98,14 @@ class ChatViewModel @Inject constructor(
         context: String = "",
         sessionId: String = "",
     ) {
+        // Cancel any in-flight generation from the previous session immediately.
+        // Without this the old job's finally block races with the new session's
+        // state, causing generating=false to fire at the wrong time and
+        // persisted turns to land in the wrong session's DB row.
+        activeJob?.cancel()
+        activeJob = null
+        _expandedArtifact.value = null
+
         val key = SessionKey(agentId, context, sessionId)
         current = key
         currentSystemPrompt = systemPrompt
@@ -313,6 +321,11 @@ class ChatViewModel @Inject constructor(
         val template = ChatTemplates.forFamily(loadedModel.family)
         history += ChatMessage("assistant", "")
         val assistantIndex = history.size - 1
+        // Push the empty bubble immediately so the loader appears the moment
+        // the user sends, rather than waiting for the first streamed token.
+        if (current == key) {
+            _uiState.update { it.copy(messages = history.toList()) }
+        }
 
         val updateLive: (String) -> Unit = { partial ->
             history[assistantIndex] = ChatMessage("assistant", partial)

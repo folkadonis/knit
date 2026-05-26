@@ -296,7 +296,7 @@ fun CreateAgentScreen(
                             Column(modifier = Modifier.weight(1f)) {
                                 Text("On-device tools", style = KnitTheme.typography.body, color = KnitTheme.colors.ink)
                                 Text(
-                                    "Time · Calculator · Unit converter",
+                                    "Web · Files · Memory · Calendar · Contacts · Weather · Finance · Maps · News · Research · Translate · Sports · and more",
                                     style = KnitTheme.typography.caption,
                                     color = KnitTheme.colors.smoke,
                                 )
@@ -313,11 +313,8 @@ fun CreateAgentScreen(
                         if (usesTools) {
                             HorizontalDivider(color = KnitTheme.colors.borderDefault)
                             Text(
-                                "Add this to your system prompt so the model knows how to call tools:\n\n" +
-                                "When you need a tool, output ONLY a single JSON object:\n" +
-                                "{\"tool\":\"calculator\",\"args\":{\"expression\":\"2+2\"}}\n\n" +
-                                "Tools: time.now {}, calculator {expression}, unit_converter {value, from, to}",
-                                style = KnitTheme.typography.caption.copy(fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace),
+                                "The full tool reference is automatically added to this agent's system prompt — no extra setup needed. The agent can fetch web pages, read/write files, check weather, look up stocks, search Wikipedia, set alarms, search contacts, and more.",
+                                style = KnitTheme.typography.caption,
                                 color = KnitTheme.colors.smoke,
                                 modifier = Modifier.padding(vertical = 10.dp),
                             )
