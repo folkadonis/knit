@@ -1,9 +1,5 @@
 package com.privateai.gallery.ui.chat
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,10 +35,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -62,9 +61,23 @@ fun ChatScreen(
     val state by viewModel.uiState.collectAsState()
     var input by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
+    // True when the last message is at least partially in view. Used to gate
+    // auto-scroll so streaming tokens don't yank the user down while they're
+    // scrolled up to re-read something.
+    val isAtBottom by remember {
+        derivedStateOf {
+            val info = listState.layoutInfo
+            val total = info.totalItemsCount
+            if (total == 0) return@derivedStateOf true
+            val lastVisible = info.visibleItemsInfo.lastOrNull()?.index ?: -1
+            lastVisible >= total - 1
+        }
+    }
 
     LaunchedEffect(state.messages.size, state.messages.lastOrNull()?.content) {
-        if (state.messages.isNotEmpty()) {
+        if (state.messages.isNotEmpty() && isAtBottom) {
             listState.animateScrollToItem(state.messages.size - 1)
         }
     }
@@ -78,18 +91,39 @@ fun ChatScreen(
                 onSend = { text -> viewModel.send(text) },
             )
         } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
-            ) {
-                itemsIndexed(state.messages, key = { idx, _ -> idx }) { _, msg ->
-                    AnimatedVisibility(
-                        visible = true,
-                        enter = fadeIn() + slideInVertically(initialOffsetY = { it / 4 }),
-                    ) {
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(vertical = 12.dp),
+                ) {
+                    itemsIndexed(state.messages, key = { idx, _ -> idx }) { _, msg ->
                         MessageBubble(msg)
+                    }
+                }
+                // Jump-to-latest pill. Visible only when the user has scrolled
+                // up away from the tail — otherwise the existing auto-scroll
+                // keeps them at the bottom and the pill would be noise.
+                if (!isAtBottom && state.messages.isNotEmpty()) {
+                    Surface(
+                        shape = RoundedCornerShape(50),
+                        color = KnitTheme.colors.brandPrimary,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 12.dp)
+                            .clickable {
+                                scope.launch {
+                                    listState.animateScrollToItem(state.messages.size - 1)
+                                }
+                            },
+                    ) {
+                        Text(
+                            text = "↓  Latest",
+                            style = KnitTheme.typography.caption,
+                            color = KnitTheme.colors.cream,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
+                        )
                     }
                 }
             }
