@@ -16,8 +16,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import android.widget.Toast
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -43,6 +46,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -155,9 +161,18 @@ private fun EmptyChatHints(
  * speaker's tail corner. User bubble right-aligned in Plum 50; assistant
  * bubble left-aligned on warm white with a hairline Linen border.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun MessageBubble(msg: ChatMessage) {
     val isUser = msg.role == "user"
+    val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
+    val copyToClipboard: () -> Unit = {
+        // Copy the raw model output (markdown source preserved) so code blocks
+        // and formatting paste cleanly into other apps.
+        clipboard.setText(AnnotatedString(msg.content))
+        Toast.makeText(context, "Copied", Toast.LENGTH_SHORT).show()
+    }
     val bubbleShape = if (isUser) {
         RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
     } else {
@@ -195,7 +210,13 @@ private fun MessageBubble(msg: ChatMessage) {
                     androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.linen)
                 } else null,
                 modifier = Modifier
-                    .padding(start = if (isUser) 48.dp else 0.dp, end = if (isUser) 0.dp else 48.dp),
+                    .padding(start = if (isUser) 48.dp else 0.dp, end = if (isUser) 0.dp else 48.dp)
+                    .clip(bubbleShape)
+                    .combinedClickable(
+                        onClick = {},
+                        onLongClick = copyToClipboard,
+                        onLongClickLabel = "Copy",
+                    ),
             ) {
                 val display = when {
                     isUser -> msg.content
