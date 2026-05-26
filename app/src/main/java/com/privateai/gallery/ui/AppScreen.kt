@@ -840,6 +840,23 @@ private fun ChattingScreen(
                     },
                 )
             }
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            TextButton(onClick = {
+                val md = chatViewModel.shareableMarkdown(agent.name)
+                if (md.isBlank()) {
+                    android.widget.Toast.makeText(ctx, "Nothing to share yet", android.widget.Toast.LENGTH_SHORT).show()
+                } else {
+                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(android.content.Intent.EXTRA_TEXT, md)
+                        putExtra(android.content.Intent.EXTRA_SUBJECT, chatUi.title ?: "Chat with ${agent.name}")
+                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    ctx.startActivity(android.content.Intent.createChooser(send, "Share chat"))
+                }
+            }) {
+                Text("Share", color = KnitTheme.colors.smoke, style = KnitTheme.typography.caption)
+            }
             TextButton(onClick = onNewChat) {
                 Text("New", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
             }

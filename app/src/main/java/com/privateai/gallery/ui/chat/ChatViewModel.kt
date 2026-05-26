@@ -118,6 +118,28 @@ class ChatViewModel @Inject constructor(
         activeJob?.cancel()
     }
 
+    /** Renders the active session as a markdown transcript suitable for
+     *  ACTION_SEND. Returns an empty string if no session is active or it has
+     *  no turns yet. */
+    fun shareableMarkdown(agentName: String): String {
+        val key = current ?: return ""
+        val history = histories[key].orEmpty()
+        if (history.isEmpty()) return ""
+        val title = titles[key] ?: "Untitled chat"
+        return buildString {
+            appendLine("# $title")
+            appendLine()
+            appendLine("With $agentName")
+            appendLine()
+            history.forEach { msg ->
+                val who = if (msg.role == "user") "You" else agentName
+                appendLine("**$who:**")
+                appendLine(msg.content)
+                appendLine()
+            }
+        }.trimEnd()
+    }
+
     /** Toggles web search for the active session. No-op if no session is active. */
     fun setWebSearch(on: Boolean) {
         val key = current ?: return
