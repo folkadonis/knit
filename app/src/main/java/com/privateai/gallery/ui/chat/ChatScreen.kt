@@ -106,10 +106,24 @@ fun ChatScreen(
                 ) {
                     itemsIndexed(state.messages, key = { idx, _ -> idx }) { idx, msg ->
                         val isLast = idx == state.messages.size - 1
+                        // Edit is allowed on the last user turn — whether it's
+                        // truly last (assistant hasn't replied) or second-to-last
+                        // (the assistant just finished).
+                        val isLastUser = msg.role == "user" && (
+                            isLast || (
+                                idx == state.messages.size - 2 &&
+                                    state.messages.last().role == "assistant"
+                                )
+                            )
                         MessageBubble(
                             msg = msg,
                             onRegenerate = if (isLast && !state.generating && msg.role == "assistant") {
                                 { viewModel.regenerateLast() }
+                            } else null,
+                            onEdit = if (isLastUser && !state.generating) {
+                                {
+                                    viewModel.editLastUser()?.let { input = it }
+                                }
                             } else null,
                         )
                     }
@@ -209,7 +223,11 @@ private fun EmptyChatHints(
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun MessageBubble(msg: ChatMessage, onRegenerate: (() -> Unit)? = null) {
+private fun MessageBubble(
+    msg: ChatMessage,
+    onRegenerate: (() -> Unit)? = null,
+    onEdit: (() -> Unit)? = null,
+) {
     val isUser = msg.role == "user"
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
@@ -286,6 +304,24 @@ private fun MessageBubble(msg: ChatMessage, onRegenerate: (() -> Unit)? = null) 
                         modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                     )
                 }
+            }
+        }
+        // Edit affordance under the last user message — pulls the text back
+        // into the input field and clears the user+assistant pair from history.
+        if (isUser && onEdit != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                Text(
+                    text = "✎ Edit",
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.brandPrimary,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(onClick = onEdit)
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
+                )
             }
         }
         // Latency + token count under assistant replies once generation finishes.

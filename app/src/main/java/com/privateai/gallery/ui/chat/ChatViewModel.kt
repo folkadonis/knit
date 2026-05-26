@@ -208,6 +208,41 @@ class ChatViewModel @Inject constructor(
     }
 
     /**
+     * Pulls the last user message back for editing. Removes that user turn
+     * (and the assistant reply that followed it, if any) from history AND
+     * the persisted store; returns the user text so the caller can put it
+     * back in the input field. Returns null if there's no user turn or a
+     * reply is currently streaming.
+     */
+    fun editLastUser(): String? {
+        val key = current ?: return null
+        if (_uiState.value.generating) return null
+        val history = histories[key] ?: return null
+        val lastUserIdx = history.indexOfLast { it.role == "user" }
+        if (lastUserIdx == -1) return null
+        val userText = history[lastUserIdx].content
+        val turnsToDrop = history.size - lastUserIdx
+
+        // Strip from memory + UI.
+        repeat(turnsToDrop) { history.removeAt(history.size - 1) }
+        _uiState.value = ChatUiState(
+            messages = history.toList(),
+            title = titles[key],
+        )
+
+        // Strip from store. NonCancellable so a Compose recomposition that
+        // somehow cancels this scope mid-deletion doesn't half-finish it.
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                repeat(turnsToDrop) {
+                    store.deleteLastTurn(key.agentId, key.contextKey, key.sessionId)
+                }
+            }
+        }
+        return userText
+    }
+
+    /**
      * Drops the most recent assistant reply from the active session and
      * re-runs generation against the same user message. Useful when the
      * previous answer was bad; gives a fresh draw without retyping.
