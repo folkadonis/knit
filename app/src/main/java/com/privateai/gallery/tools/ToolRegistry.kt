@@ -1,5 +1,8 @@
 package com.privateai.gallery.tools
 
+import android.content.Context
+import com.privateai.gallery.data.AgentMemoryStore
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -53,14 +56,53 @@ interface ToolRegistry {
 @Singleton
 class RealToolRegistry @Inject constructor(
     private val cloudConfig: CloudToolsConfig,
+    @ApplicationContext private val context: Context,
+    private val memoryStore: AgentMemoryStore,
 ) : ToolRegistry {
     private val json = Json { ignoreUnknownKeys = true }
 
     val tools: Map<String, Tool> = listOf(
+        // Existing core tools
         timeNow(),
         calculator(),
         unitConverter(),
         webSearch(),
+        // Web & information
+        webFetchTool(),
+        wikipediaTool(),
+        weatherTool(),
+        newsTool(),
+        hackerNewsTool(),
+        // Finance
+        currencyConvertTool(),
+        stockPriceTool(),
+        cryptoPriceTool(),
+        // Date & calculation
+        dateCalcTool(),
+        // Translation
+        translateTool(),
+        // Memory
+        memoryStoreTool(memoryStore),
+        memoryRecallTool(memoryStore),
+        memoryListTool(memoryStore),
+        memoryClearTool(memoryStore),
+        // Device intents (no extra permission)
+        phoneCallTool(context),
+        openUrlTool(context),
+        sendSmsTool(context),
+        sendEmailTool(context),
+        mapsSearchTool(context),
+        setTimerTool(context),
+        setAlarmTool(context),
+        // Calendar & contacts (permission-gated)
+        calendarReadTool(context),
+        calendarAddTool(context),
+        contactsSearchTool(context),
+        // File operations
+        fileReadTool(context),
+        fileWriteTool(context),
+        fileListTool(context),
+        fileDeleteTool(context),
     ).associateBy { it.name }
 
     /**

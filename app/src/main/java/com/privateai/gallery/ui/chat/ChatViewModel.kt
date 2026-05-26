@@ -10,6 +10,7 @@ import com.privateai.gallery.rag.KnowledgeAugmenter
 import com.privateai.gallery.tools.CloudToolsAccess
 import com.privateai.gallery.tools.ToolCallParser
 import com.privateai.gallery.tools.ToolRegistry
+import com.privateai.gallery.tools.ON_DEVICE_TOOLS_ADDENDUM
 import com.privateai.gallery.tools.WEB_SEARCH_PROMPT_ADDENDUM
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -174,8 +175,11 @@ class ChatViewModel @Inject constructor(
         // user flipped Cloud tools off in Settings, in-chat toggles are inert
         // (the tool itself will also return the disabled error).
         val webOn = webSearchPerSession[key] == true && cloud.enabled.value
-        val baseSystemPrompt =
-            if (webOn) currentSystemPrompt + WEB_SEARCH_PROMPT_ADDENDUM else currentSystemPrompt
+        val toolsAddendum = if (currentUsesTools) ON_DEVICE_TOOLS_ADDENDUM else ""
+        val baseSystemPrompt = when {
+            webOn -> currentSystemPrompt + toolsAddendum + WEB_SEARCH_PROMPT_ADDENDUM
+            else -> currentSystemPrompt + toolsAddendum
+        }
         val usesTools = currentUsesTools || webOn
         val history = histories.getOrPut(key) { mutableListOf() }
 
@@ -258,8 +262,11 @@ class ChatViewModel @Inject constructor(
         val userText = history[lastUserIdx].content
 
         val webOn = webSearchPerSession[key] == true && cloud.enabled.value
-        val baseSystemPrompt =
-            if (webOn) currentSystemPrompt + WEB_SEARCH_PROMPT_ADDENDUM else currentSystemPrompt
+        val toolsAddendum = if (currentUsesTools) ON_DEVICE_TOOLS_ADDENDUM else ""
+        val baseSystemPrompt = when {
+            webOn -> currentSystemPrompt + toolsAddendum + WEB_SEARCH_PROMPT_ADDENDUM
+            else -> currentSystemPrompt + toolsAddendum
+        }
         val usesTools = currentUsesTools || webOn
         // Prior turns are everything strictly BEFORE the last user message;
         // the user message itself is fed in as userText via runAssistantTurn.
