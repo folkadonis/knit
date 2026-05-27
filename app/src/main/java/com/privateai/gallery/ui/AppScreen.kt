@@ -100,6 +100,11 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
             viewModel = viewModel,
         )
 
+        is AppState.AgentDetail -> AgentDetailScreen(
+            agent = s.agent,
+            viewModel = viewModel,
+        )
+
         is AppState.Chatting -> ChattingScreen(
             agent = s.agent,
             sessionId = s.sessionId,
@@ -161,7 +166,7 @@ private fun TabShell(state: AppState.Tab, viewModel: MainViewModel) {
             when (tab) {
                 MainTab.Home -> HomeTab(
                     modelName = viewModel.currentModelName,
-                    onAgentClick = { viewModel.selectAgent(it) },
+                    onAgentClick = { viewModel.showAgentDetail(it) },
                     onSwitchModel = { viewModel.switchModel() },
                 )
                 MainTab.Chats -> ChatsTab(viewModel = viewModel)
@@ -1650,6 +1655,262 @@ private fun formatBytes(bytes: Long): String = when {
     bytes >= 1_000_000 -> "%.1f MB".format(bytes / 1_000_000.0)
     bytes >= 1_000 -> "%.0f KB".format(bytes / 1_000.0)
     else -> "$bytes B"
+}
+
+// ---------------------------------------------------------------------------
+// Agent Detail
+// ---------------------------------------------------------------------------
+
+@Composable
+private fun AgentDetailScreen(
+    agent: AgentSpec,
+    viewModel: MainViewModel = hiltViewModel(),
+) {
+    val favorites by viewModel.favoriteAgentIds.collectAsState()
+    val chats by viewModel.chats.collectAsState()
+    val isFavorite = agent.agentId in favorites
+    val isBuiltin = viewModel.isBuiltinAgent(agent.agentId)
+    val agentChats = remember(chats, agent.agentId) {
+        chats.filter { it.agentId == agent.agentId }.take(5)
+    }
+    var showPrompt by remember { mutableStateOf(false) }
+    var showDeleteConfirm by remember { mutableStateOf(false) }
+
+    Box(modifier = Modifier.fillMaxSize().background(KnitTheme.colors.backgroundApp)) {
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Top bar
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(KnitTheme.colors.surfaceWhite)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = { viewModel.backFromAgentDetail() }) {
+                    Text("← Back", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.body)
+                }
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = { viewModel.toggleFavoriteAgent(agent.agentId) }) {
+                    Text(
+                        if (isFavorite) "★" else "☆",
+                        style = KnitTheme.typography.h2,
+                        color = if (isFavorite) KnitTheme.colors.brandAccent else KnitTheme.colors.smoke,
+                    )
+                }
+                if (!isBuiltin) {
+                    TextButton(onClick = { viewModel.startEditingAgent(agent) }) {
+                        Text("Edit", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.body)
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState()),
+            ) {
+                // Hero
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(KnitTheme.colors.plum50)
+                        .padding(28.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(72.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(KnitTheme.colors.surfaceWhite),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Text(agent.icon, style = KnitTheme.typography.h1.copy(fontSize = 36.sp))
+                        }
+                        Text(agent.name, style = KnitTheme.typography.h1, color = KnitTheme.colors.plum900)
+                        if (agent.description.isNotBlank()) {
+                            Text(
+                                agent.description,
+                                style = KnitTheme.typography.body,
+                                color = KnitTheme.colors.plum700,
+                                textAlign = TextAlign.Center,
+                            )
+                        }
+                        // Badges
+                        val hasBadges = agent.usesTools || agent.hasKnowledge || agent.knowledgeFile != null
+                        if (hasBadges) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (agent.usesTools) AgentBadge("🔧 Tools")
+                                if (agent.hasKnowledge || agent.knowledgeFile != null) AgentBadge("📎 Knowledge")
+                            }
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(20.dp),
+                ) {
+                    // System prompt (collapsible)
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(KnitTheme.radius.lg),
+                        color = KnitTheme.colors.surfaceWhite,
+                        border = androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { showPrompt = !showPrompt }
+                                    .padding(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    "System Prompt",
+                                    style = KnitTheme.typography.h3,
+                                    color = KnitTheme.colors.ink,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Text(
+                                    if (showPrompt) "▲" else "▼",
+                                    style = KnitTheme.typography.caption,
+                                    color = KnitTheme.colors.smoke,
+                                )
+                            }
+                            if (showPrompt) {
+                                HorizontalDivider(color = KnitTheme.colors.borderDefault)
+                                Text(
+                                    agent.systemPrompt,
+                                    style = KnitTheme.typography.caption,
+                                    color = KnitTheme.colors.smoke,
+                                    modifier = Modifier.padding(16.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    // Example prompts
+                    if (agent.examples.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("EXAMPLE PROMPTS", style = KnitTheme.typography.overline, color = KnitTheme.colors.smoke)
+                            agent.examples.forEach { ex ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.selectAgent(agent) },
+                                    shape = RoundedCornerShape(KnitTheme.radius.md),
+                                    color = KnitTheme.colors.linen,
+                                    border = androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+                                ) {
+                                    Text(
+                                        ex,
+                                        style = KnitTheme.typography.body,
+                                        color = KnitTheme.colors.ink,
+                                        modifier = Modifier.padding(12.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Recent sessions
+                    if (agentChats.isNotEmpty()) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("RECENT CHATS", style = KnitTheme.typography.overline, color = KnitTheme.colors.smoke)
+                            agentChats.forEach { summary ->
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.openChat(summary) },
+                                    shape = RoundedCornerShape(KnitTheme.radius.md),
+                                    color = KnitTheme.colors.surfaceWhite,
+                                    border = androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+                                ) {
+                                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        Text(
+                                            summary.title ?: "Untitled session",
+                                            style = KnitTheme.typography.h3,
+                                            color = KnitTheme.colors.ink,
+                                        )
+                                        if (!summary.lastMessage.isNullOrBlank()) {
+                                            Text(
+                                                summary.lastMessage,
+                                                style = KnitTheme.typography.caption,
+                                                color = KnitTheme.colors.smoke,
+                                                maxLines = 2,
+                                                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                        Text(
+                                            relativeTime(summary.updatedAt),
+                                            style = KnitTheme.typography.caption,
+                                            color = KnitTheme.colors.mist,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Delete (custom agents only)
+                    if (!isBuiltin) {
+                        Spacer(Modifier.height(4.dp))
+                        TextButton(
+                            onClick = { showDeleteConfirm = true },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Delete Agent", color = androidx.compose.ui.graphics.Color(0xFFB00020), style = KnitTheme.typography.body)
+                        }
+                    }
+
+                    Spacer(Modifier.height(80.dp))
+                }
+            }
+
+            // Fixed bottom bar
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = KnitTheme.colors.surfaceWhite,
+                shadowElevation = 8.dp,
+            ) {
+                androidx.compose.material3.Button(
+                    onClick = { viewModel.selectAgent(agent) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 20.dp, vertical = 12.dp),
+                    colors = androidx.compose.material3.ButtonDefaults.buttonColors(
+                        containerColor = KnitTheme.colors.brandPrimary,
+                    ),
+                    shape = RoundedCornerShape(KnitTheme.radius.md),
+                ) {
+                    Text("Start Chatting", style = KnitTheme.typography.h3, color = KnitTheme.colors.cream)
+                }
+            }
+        }
+    }
+
+    if (showDeleteConfirm) {
+        AlertDialog(
+            onDismissRequest = { showDeleteConfirm = false },
+            title = { Text("Delete ${agent.name}?", style = KnitTheme.typography.h3) },
+            text = { Text("All conversations with this agent will remain in the Chats tab but the agent won't be available for new chats.", style = KnitTheme.typography.body, color = KnitTheme.colors.smoke) },
+            confirmButton = {
+                TextButton(onClick = {
+                    viewModel.deleteAgent(agent.agentId)
+                    showDeleteConfirm = false
+                }) {
+                    Text("Delete", color = androidx.compose.ui.graphics.Color(0xFFB00020))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteConfirm = false }) { Text("Cancel") }
+            },
+        )
+    }
 }
 
 // ---------------------------------------------------------------------------

@@ -58,6 +58,8 @@ sealed interface AppState {
     data class Chatting(val agent: AgentSpec, val sessionId: String = "") : AppState
     /** Full-screen agent creation/editing form. [editing] is null for new agents. */
     data class CreatingAgent(val editing: AgentSpec? = null) : AppState
+    /** Full-screen agent detail page. Back → Home; Chat → Chatting. */
+    data class AgentDetail(val agent: AgentSpec) : AppState
     data class Error(val message: String) : AppState
 }
 
@@ -229,6 +231,20 @@ class MainViewModel @Inject constructor(
         prefs.edit().putString(KEY_SELECTED_AGENT, agent.agentId).apply()
         _state.value = AppState.Chatting(agent, sessionId = "")
     }
+
+    /** Opens the detail page for an agent. Tap "Chat" on that screen to enter chat. */
+    fun showAgentDetail(agent: AgentSpec) {
+        _state.value = AppState.AgentDetail(agent)
+    }
+
+    /** Returns to Home from the agent detail page. */
+    fun backFromAgentDetail() {
+        _state.value = AppState.Tab(MainTab.Home)
+    }
+
+    /** True if [agentId] is one of the pre-seeded built-in agents (not user-created). */
+    fun isBuiltinAgent(agentId: String): Boolean =
+        com.privateai.gallery.data.CustomAgentStore.SEED_AGENTS.any { it.agentId == agentId }
 
     /** Starts a fresh session within the currently active chat. */
     fun startNewSession() {
