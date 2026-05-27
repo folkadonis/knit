@@ -195,7 +195,7 @@ class UserDocumentStore @Inject constructor(
         val text = readEncrypted(file)
         val chunks = Chunker.chunk(text)
         if (chunks.isEmpty()) return@withLock null
-        Bm25Index(chunks).also { retrievers[activeId] = it }
+        HybridIndex(chunks).also { retrievers[activeId] = it }
     }
 
     // --- migration ---

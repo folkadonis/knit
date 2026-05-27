@@ -90,7 +90,7 @@ class KnowledgeService @Inject constructor(
                     context.assets.open("knowledge/$filename").bufferedReader().use { it.readText() }
                 }
                 val chunks = Chunker.chunk(text)
-                val built = Bm25Index(chunks)
+                val built = HybridIndex(chunks)
                 indexes[agentId] = built
                 return built
             }
@@ -102,17 +102,18 @@ class KnowledgeService @Inject constructor(
             indexes[agentId]?.let { return it }
             val text = withContext(Dispatchers.IO) { customFile.readText() }
             val chunks = Chunker.chunk(text)
-            val built = Bm25Index(chunks)
+            val built = HybridIndex(chunks)
             indexes[agentId] = built
             return built
         }
     }
 
     private companion object {
-        const val RETRIEVAL_K = 2
-        // Calibrated empirically against tax_basics.md: irrelevant queries
-        // score below ~0.3, on-topic queries score 1.5+. Keep this conservative
-        // so unrelated chunks don't get injected.
+        // Increased from 2 → 4: hybrid ranking surfaces better results so
+        // injecting more context improves answer quality without much noise.
+        const val RETRIEVAL_K = 4
+        // BM25 gate threshold — calibrated against tax_basics.md. HybridIndex
+        // uses this for the BM25 relevance check before RRF fusion.
         const val MIN_SCORE = 0.5f
     }
 }
