@@ -1,6 +1,19 @@
 {
   "models": [
     {
+      "model_id": "qwen3-0.6b-instruct-q4_k_m",
+      "display_name": "Qwen3 0.6B Instruct",
+      "family": "qwen",
+      "parameters_b": 0.6,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
+      "file_size_bytes": 396705472,
+      "context_length": 32768,
+      "checksum_sha256": "",
+      "min_ram_gb": 4.0,
+      "license": "Apache-2.0"
+    },
+    {
       "model_id": "qwen2.5-1.5b-instruct-q4_k_m",
       "display_name": "Qwen2.5 1.5B Instruct",
       "family": "qwen",
@@ -53,6 +66,32 @@
       "license": "Llama-3.2-Community"
     },
     {
+      "model_id": "gemma-3-4b-it-qat-q4_k_m",
+      "display_name": "Gemma 3 4B Instruct (QAT)",
+      "family": "gemma",
+      "parameters_b": 4.0,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/bartowski/google_gemma-3-4b-it-qat-GGUF/resolve/main/google_gemma-3-4b-it-qat-Q4_K_M.gguf",
+      "file_size_bytes": 2489894304,
+      "context_length": 131072,
+      "checksum_sha256": "",
+      "min_ram_gb": 6.0,
+      "license": "Gemma"
+    },
+    {
+      "model_id": "qwen3-4b-instruct-q4_k_m",
+      "display_name": "Qwen3 4B Instruct",
+      "family": "qwen",
+      "parameters_b": 4.0,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+      "file_size_bytes": 2497280256,
+      "context_length": 32768,
+      "checksum_sha256": "",
+      "min_ram_gb": 6.0,
+      "license": "Apache-2.0"
+    },
+    {
       "model_id": "phi-4-mini-instruct-q4_k_m",
       "display_name": "Phi-4 Mini Instruct",
       "family": "phi4",
@@ -67,7 +106,7 @@
     },
     {
       "model_id": "xlam-2-3b-fc-r-q4_k_m",
-      "display_name": "xLAM-2 3B (function-calling specialist)",
+      "display_name": "xLAM-2 3B (function-calling)",
       "family": "qwen",
       "parameters_b": 3.0,
       "quantization": "Q4_K_M",
