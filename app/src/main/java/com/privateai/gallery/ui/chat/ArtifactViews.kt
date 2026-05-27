@@ -3,6 +3,7 @@ package com.privateai.gallery.ui.chat
 import android.content.Intent
 import android.net.Uri
 import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.BorderStroke
@@ -97,6 +98,9 @@ fun ArtifactCard(
                             settings.javaScriptEnabled = true
                             settings.domStorageEnabled = true
                             settings.setSupportZoom(false)
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
                             isClickable = false
                             isFocusable = false
                             webViewClient = object : WebViewClient() {
@@ -108,7 +112,7 @@ fun ArtifactCard(
                         }
                     },
                     update = { webView ->
-                        webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                        webView.loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null)
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
@@ -212,13 +216,16 @@ fun ArtifactFullScreenDialog(
                             settings.setSupportZoom(true)
                             settings.builtInZoomControls = true
                             settings.displayZoomControls = false
+                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                            settings.useWideViewPort = true
+                            settings.loadWithOverviewMode = true
                             webViewClient = object : WebViewClient() {
                                 override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean = true
                             }
                         }
                     },
                     update = { webView ->
-                        webView.loadDataWithBaseURL(null, html, "text/html", "UTF-8", null)
+                        webView.loadDataWithBaseURL("https://localhost/", html, "text/html", "UTF-8", null)
                     },
                     modifier = Modifier.fillMaxSize(),
                 )
