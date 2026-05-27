@@ -353,6 +353,15 @@ class MainViewModel @Inject constructor(
         _state.value = AppState.Chatting(agent, sessionId = summary.sessionId)
     }
 
+    /** Renames a session. The live chats Flow re-emits automatically. */
+    fun renameConversation(summary: ConversationSummary, newTitle: String) {
+        val title = newTitle.trim()
+        if (title.isEmpty()) return
+        viewModelScope.launch {
+            conversations.setTitle(summary.agentId, summary.contextKey, summary.sessionId, title)
+        }
+    }
+
     /** Deletes one session thread and refreshes the chats list. */
     fun deleteConversation(summary: ConversationSummary) {
         viewModelScope.launch {

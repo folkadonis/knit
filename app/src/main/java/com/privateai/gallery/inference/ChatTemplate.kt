@@ -65,11 +65,63 @@ object LlamaChatTemplate : ChatTemplate {
     }
 }
 
+/**
+ * Gemma 3 chat template.
+ *
+ * Format:
+ *   <bos><start_of_turn>system\n{system}<end_of_turn>\n
+ *   <start_of_turn>user\n{content}<end_of_turn>\n
+ *   <start_of_turn>model\n{response}<end_of_turn>\n
+ *   ...
+ *   <start_of_turn>model\n
+ */
+object GemmaChatTemplate : ChatTemplate {
+    override val stopMarkers = listOf("<end_of_turn>", "<start_of_turn>")
+
+    override fun build(systemPrompt: String, turns: List<Pair<String, String>>): String {
+        val sb = StringBuilder()
+        sb.append("<bos><start_of_turn>system\n").append(systemPrompt).append("<end_of_turn>\n")
+        turns.forEach { (role, content) ->
+            val gemmaRole = if (role == "assistant") "model" else role
+            sb.append("<start_of_turn>").append(gemmaRole).append("\n").append(content).append("<end_of_turn>\n")
+        }
+        sb.append("<start_of_turn>model\n")
+        return sb.toString()
+    }
+}
+
+/**
+ * Phi-4 Mini chat template.
+ *
+ * Format:
+ *   <|system|>\n{system}<|end|>\n
+ *   <|user|>\n{content}<|end|>\n
+ *   <|assistant|>\n{response}<|end|>\n
+ *   ...
+ *   <|assistant|>\n
+ */
+object Phi4ChatTemplate : ChatTemplate {
+    override val stopMarkers = listOf("<|end|>", "<|user|>", "<|endoftext|>")
+
+    override fun build(systemPrompt: String, turns: List<Pair<String, String>>): String {
+        val sb = StringBuilder()
+        sb.append("<|system|>\n").append(systemPrompt).append("<|end|>\n")
+        turns.forEach { (role, content) ->
+            val tag = if (role == "assistant") "<|assistant|>" else "<|user|>"
+            sb.append(tag).append("\n").append(content).append("<|end|>\n")
+        }
+        sb.append("<|assistant|>\n")
+        return sb.toString()
+    }
+}
+
 object ChatTemplates {
     /** Picks the template for the given model family, falling back to Qwen. */
     fun forFamily(family: String): ChatTemplate = when (family.lowercase()) {
         "llama" -> LlamaChatTemplate
         "qwen" -> QwenChatMlTemplate
+        "gemma" -> GemmaChatTemplate
+        "phi4" -> Phi4ChatTemplate
         else -> QwenChatMlTemplate
     }
 }

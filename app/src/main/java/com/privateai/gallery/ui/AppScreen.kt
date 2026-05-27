@@ -543,8 +543,11 @@ private fun ChatsTab(viewModel: MainViewModel, userDocViewModel: UserDocumentVie
     val library by userDocViewModel.library.collectAsState()
     LaunchedEffect(Unit) { viewModel.refreshChats() }
 
-    // Long-press → pending delete confirmation.
+    // Long-press action states.
+    var actionTarget by remember { mutableStateOf<ConversationSummary?>(null) }
     var pendingDelete by remember { mutableStateOf<ConversationSummary?>(null) }
+    var pendingRename by remember { mutableStateOf<ConversationSummary?>(null) }
+    var renameInput by remember { mutableStateOf("") }
     var query by remember { mutableStateOf("") }
 
     // Surface-level filter: title, last message snippet, and agent name. No
@@ -623,12 +626,85 @@ private fun ChatsTab(viewModel: MainViewModel, userDocViewModel: UserDocumentVie
                         summary = summary,
                         subtitle = subtitle,
                         onClick = { viewModel.openChat(summary) },
-                        onLongPress = { pendingDelete = summary },
+                        onLongPress = { actionTarget = summary },
                     )
                 }
             }
         }
 
+        // Action picker (long-press)
+        actionTarget?.let { summary ->
+            val agent = viewModel.agentById(summary.agentId)
+            AlertDialog(
+                onDismissRequest = { actionTarget = null },
+                title = { Text(summary.title ?: agent?.name ?: "Chat", style = KnitTheme.typography.h3) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(
+                            onClick = {
+                                renameInput = summary.title ?: ""
+                                pendingRename = summary
+                                actionTarget = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("✎ Rename", color = KnitTheme.colors.ink, style = KnitTheme.typography.body)
+                        }
+                        TextButton(
+                            onClick = {
+                                pendingDelete = summary
+                                actionTarget = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Delete", color = androidx.compose.ui.graphics.Color(0xFFB00020), style = KnitTheme.typography.body)
+                        }
+                    }
+                },
+                confirmButton = {},
+                dismissButton = {
+                    TextButton(onClick = { actionTarget = null }) { Text("Cancel", color = KnitTheme.colors.smoke) }
+                },
+                containerColor = KnitTheme.colors.surfaceWhite,
+            )
+        }
+
+        // Rename dialog
+        pendingRename?.let { summary ->
+            AlertDialog(
+                onDismissRequest = { pendingRename = null },
+                title = { Text("Rename chat", style = KnitTheme.typography.h3) },
+                text = {
+                    OutlinedTextField(
+                        value = renameInput,
+                        onValueChange = { renameInput = it },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        textStyle = KnitTheme.typography.body,
+                        shape = RoundedCornerShape(KnitTheme.radius.md),
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedBorderColor = KnitTheme.colors.borderFocused,
+                            unfocusedBorderColor = KnitTheme.colors.borderEmphasized,
+                        ),
+                    )
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            viewModel.renameConversation(summary, renameInput)
+                            pendingRename = null
+                        },
+                        enabled = renameInput.isNotBlank(),
+                    ) { Text("Save", color = KnitTheme.colors.brandPrimary) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingRename = null }) { Text("Cancel", color = KnitTheme.colors.smoke) }
+                },
+                containerColor = KnitTheme.colors.surfaceWhite,
+            )
+        }
+
+        // Delete confirm
         pendingDelete?.let { summary ->
             val agent = viewModel.agentById(summary.agentId)
             AlertDialog(
@@ -644,7 +720,7 @@ private fun ChatsTab(viewModel: MainViewModel, userDocViewModel: UserDocumentVie
                     TextButton(onClick = {
                         viewModel.deleteConversation(summary)
                         pendingDelete = null
-                    }) { Text("Remove", color = KnitTheme.colors.danger) }
+                    }) { Text("Remove", color = androidx.compose.ui.graphics.Color(0xFFB00020)) }
                 },
                 dismissButton = {
                     TextButton(onClick = { pendingDelete = null }) {
@@ -1789,6 +1865,43 @@ private fun AgentDetailScreen(
                                     color = KnitTheme.colors.smoke,
                                     modifier = Modifier.padding(16.dp),
                                 )
+                            }
+                        }
+                    }
+
+                    // Knowledge file info
+                    val kbFile = remember(agent.agentId) {
+                        java.io.File(viewModel.getKnowledgeDir(), "${agent.agentId}.txt")
+                    }
+                    val hasBundledKb = agent.knowledgeFile != null
+                    val hasCustomKb = kbFile.exists()
+                    if (hasBundledKb || hasCustomKb) {
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(KnitTheme.radius.lg),
+                            color = KnitTheme.colors.surfaceWhite,
+                            border = androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(16.dp).fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text("📎 Knowledge", style = KnitTheme.typography.h3, color = KnitTheme.colors.ink)
+                                    Text(
+                                        when {
+                                            hasBundledKb -> "Bundled: ${agent.knowledgeFile}"
+                                            else -> "Custom file · ${formatBytes(kbFile.length())}"
+                                        },
+                                        style = KnitTheme.typography.caption,
+                                        color = KnitTheme.colors.smoke,
+                                    )
+                                }
+                                if (!isBuiltin && hasCustomKb) {
+                                    TextButton(onClick = { viewModel.startEditingAgent(agent) }) {
+                                        Text("Update", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
+                                    }
+                                }
                             }
                         }
                     }

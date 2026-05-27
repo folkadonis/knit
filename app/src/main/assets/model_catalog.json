@@ -1,15 +1,15 @@
 {
   "models": [
     {
-      "model_id": "qwen2.5-0.5b-instruct-q4_k_m",
-      "display_name": "Qwen2.5 0.5B Instruct",
+      "model_id": "qwen3-0.6b-instruct-q4_k_m",
+      "display_name": "Qwen3 0.6B Instruct",
       "family": "qwen",
-      "parameters_b": 0.5,
+      "parameters_b": 0.6,
       "quantization": "Q4_K_M",
-      "download_url": "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf",
-      "file_size_bytes": 491400032,
+      "download_url": "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_K_M.gguf",
+      "file_size_bytes": 408000000,
       "context_length": 32768,
-      "checksum_sha256": "74a4da8c9fdbcd15bd1f6d01d621410d31c6fc00986f5eb687824e7b93d7a9db",
+      "checksum_sha256": "",
       "min_ram_gb": 4.0,
       "license": "Apache-2.0"
     },
@@ -27,6 +27,19 @@
       "license": "Apache-2.0"
     },
     {
+      "model_id": "qwen3-4b-instruct-q4_k_m",
+      "display_name": "Qwen3 4B Instruct",
+      "family": "qwen",
+      "parameters_b": 4.0,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf",
+      "file_size_bytes": 2680000000,
+      "context_length": 32768,
+      "checksum_sha256": "",
+      "min_ram_gb": 6.0,
+      "license": "Apache-2.0"
+    },
+    {
       "model_id": "llama-3.2-3b-instruct-q4_k_m",
       "display_name": "Llama 3.2 3B Instruct",
       "family": "llama",
@@ -40,15 +53,28 @@
       "license": "Llama-3.2-Community"
     },
     {
-      "model_id": "phi-3.5-mini-instruct-q4_k_m",
-      "display_name": "Phi-3.5 Mini Instruct",
-      "family": "phi",
+      "model_id": "gemma-3-4b-it-qat-q4_k_m",
+      "display_name": "Gemma 3 4B Instruct (QAT)",
+      "family": "gemma",
+      "parameters_b": 4.0,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/bartowski/google_gemma-3-4b-it-qat-GGUF/resolve/main/google_gemma-3-4b-it-qat-Q4_K_M.gguf",
+      "file_size_bytes": 2670000000,
+      "context_length": 131072,
+      "checksum_sha256": "",
+      "min_ram_gb": 6.0,
+      "license": "Gemma"
+    },
+    {
+      "model_id": "phi-4-mini-instruct-q4_k_m",
+      "display_name": "Phi-4 Mini Instruct",
+      "family": "phi4",
       "parameters_b": 3.8,
       "quantization": "Q4_K_M",
-      "download_url": "https://huggingface.co/REPLACE/phi-3.5-mini-instruct-q4_k_m.gguf",
-      "file_size_bytes": 2469606195,
+      "download_url": "https://huggingface.co/bartowski/microsoft_Phi-4-mini-instruct-GGUF/resolve/main/microsoft_Phi-4-mini-instruct-Q4_K_M.gguf",
+      "file_size_bytes": 2490000000,
       "context_length": 131072,
-      "checksum_sha256": "REPLACE_WITH_REAL_SHA256",
+      "checksum_sha256": "",
       "min_ram_gb": 6.0,
       "license": "MIT"
     },
