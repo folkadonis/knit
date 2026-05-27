@@ -30,6 +30,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -47,6 +48,7 @@ fun ArtifactCard(
 ) {
     val html = remember(type, content) { ArtifactParser.wrapForWebView(type, content) }
     val icon = artifactIcon(type)
+    val previewHeight = (LocalConfiguration.current.screenHeightDp * 0.40f).dp
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -82,11 +84,11 @@ fun ArtifactCard(
                 )
             }
 
-            // WebView preview
+            // WebView preview — 40% of screen height so it scales across devices
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(260.dp),
+                    .height(previewHeight),
             ) {
                 var loading by remember { mutableStateOf(true) }
                 AndroidView(
