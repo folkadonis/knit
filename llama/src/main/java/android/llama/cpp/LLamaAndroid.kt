@@ -37,11 +37,11 @@ class LLamaAndroid {
     }.asCoroutineDispatcher()
 
     // Max NEW tokens to generate per turn (beyond the prompt).
-    private val nlen: Int = 256
+    private val nlen: Int = 2048
 
-    // Must match n_ctx set in completion (llama-android.cpp). Used to clamp the
+    // Must match n_ctx set in new_context (llama-android.cpp). Used to clamp the
     // generation end position so prompt + new tokens never exceed the KV cache.
-    private val nCtx: Int = 2048
+    private val nCtx: Int = 4096
 
     private external fun log_to_android()
     private external fun load_model(filename: String): Long
@@ -106,7 +106,7 @@ class LLamaAndroid {
                     val context = new_context(model)
                     if (context == 0L) throw IllegalStateException("new_context() failed")
 
-                    val batch = new_batch(2048, 0, 1)
+                    val batch = new_batch(4096, 0, 1)
                     if (batch == 0L) throw IllegalStateException("new_batch() failed")
 
                     val sampler = new_sampler()
