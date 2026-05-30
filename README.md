@@ -280,6 +280,19 @@ Programmatic: drop an `AgentSpec(...)` into `CustomAgentStore.SEED_AGENTS` to ba
 
 ---
 
+## Author
+
+**Folk Nallathambi** — solo founder. Strongest in backend/systems, new to Android — which is partly why Knit's architecture stays pragmatic (simple stores, simple state flows, no premature abstractions).
+
+- GitHub: [@folkadonis](https://github.com/folkadonis)
+- Repo: [folkadonis/knit](https://github.com/folkadonis/knit)
+- Email: [folkadonis7@gmail.com](mailto:folkadonis7@gmail.com)
+- Web docs: [docs/index.html](docs/index.html) (also publishable via GitHub Pages → `/docs`)
+
+Issues, PRs, and ideas welcome. Knit is the work of one developer figuring out what genuinely useful on-device AI looks like on a mid-range phone.
+
+---
+
 ## Licenses
 
 - **App code** — see `LICENSE` (Apache 2.0)
@@ -312,7 +325,8 @@ Programmatic: drop an `AgentSpec(...)` into `CustomAgentStore.SEED_AGENTS` to ba
 ├── llama/                           — vendored llama.cpp + KleidiAI build
 ├── mlc4j/                           — MLC-LLM stub
 ├── docs/
-│   └── logo.svg
+│   ├── index.html              — themed landing / docs page (publishable as GitHub Pages)
+│   └── logo.svg                — standalone SVG of the Knit lattice mark
 └── README.md
 ```
 
