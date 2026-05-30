@@ -1,15 +1,15 @@
 [versions]
-agp = "8.5.2"
-kotlin = "2.0.20"
+agp = "8.8.2"
+kotlin = "2.2.0"
 compose-bom = "2024.09.02"
-hilt = "2.52"
-ksp = "2.0.20-1.0.25"
+hilt = "2.58"
+ksp = "2.3.6"
 coroutines = "1.9.0"
 serialization = "1.7.3"
 workmanager = "2.9.1"
 lifecycle = "2.8.6"
 robolectric = "4.13"
-room = "2.6.1"
+room = "2.7.2"
 truth = "1.4.4"
 
 [libraries]
@@ -46,6 +46,10 @@ androidx-sqlite = { module = "androidx.sqlite:sqlite", version = "2.4.0" }
 security-crypto = { module = "androidx.security:security-crypto", version = "1.1.0-alpha06" }
 mlkit-text-recognition = { module = "com.google.mlkit:text-recognition", version = "16.0.1" }
 androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", version = "1.0.1" }
+mediapipe-tasks-genai = { module = "com.google.mediapipe:tasks-genai", version = "0.10.27" }
+litertlm = { module = "com.google.ai.edge.litertlm:litertlm-android", version = "0.11.0" }
+appauth = { module = "net.openid:appauth", version = "0.11.1" }
+androidx-browser = { module = "androidx.browser:browser", version = "1.8.0" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

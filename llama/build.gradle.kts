@@ -19,6 +19,7 @@ android {
             cmake {
                 arguments += "-DGGML_LLAMAFILE=OFF"
                 arguments += "-DCMAKE_BUILD_TYPE=Release"
+                arguments += "-DGGML_CPU_KLEIDIAI=ON"
             }
         }
     }

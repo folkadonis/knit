@@ -1,0 +1,208 @@
+package com.privateai.gallery.inference
+
+import android.content.Context
+import android.util.Log
+import com.google.ai.edge.litertlm.Backend
+import com.google.ai.edge.litertlm.Content
+import com.google.ai.edge.litertlm.Contents
+import com.google.ai.edge.litertlm.Conversation
+import com.google.ai.edge.litertlm.ConversationConfig
+import com.google.ai.edge.litertlm.Engine
+import com.google.ai.edge.litertlm.EngineConfig
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.MessageCallback
+import com.google.ai.edge.litertlm.SamplerConfig
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * LiteRT-LM backend — runs Google's .task / .litertlm models with GPU
+ * acceleration on Mali/Adreno phones. Mirrors the Google AI Edge Gallery
+ * helper's init + send pattern (sendMessageAsync with a MessageCallback).
+ *
+ * The Conversation API applies the model's chat template internally, so
+ * generate() must receive the bare user text — we strip the ChatTemplate
+ * markers that the rest of the app adds for the llama.cpp backend.
+ */
+@Singleton
+class LiteRtLmBackend @Inject constructor(
+    @ApplicationContext private val context: Context,
+) : InferenceBackend {
+
+    private var engine: Engine? = null
+    private var conversation: Conversation? = null
+    @Volatile private var loaded = false
+    // We pull the system prompt out of each templated prompt and feed it to
+    // Conversation's systemInstruction. If a later turn carries a different
+    // system prompt (e.g. tool addendum added on agent switch), recreate the
+    // Conversation so the new instructions actually reach the model.
+    private var cachedSystemPrompt: String = ""
+
+    override suspend fun load(modelPath: String, contextLength: Int) {
+        withContext(Dispatchers.IO) {
+            if (loaded) doUnload()
+            // Try GPU first for the speedup, fall back to CPU if the model's
+            // quantization (e.g. q8) doesn't have a GPU kernel. Without this
+            // fallback, q8 .task files fail with an opaque "internal error".
+            val e = tryInit(modelPath, contextLength, Backend.GPU(), "GPU")
+                ?: tryInit(modelPath, contextLength, Backend.CPU(), "CPU")
+                ?: throw IllegalStateException("LiteRT-LM: both GPU and CPU init failed")
+            engine = e
+            // Conversation is created lazily in generate() once we know the
+            // system prompt — it can't be changed after creation, so building
+            // it with an empty system would lose tool definitions.
+            conversation = null
+            cachedSystemPrompt = ""
+            loaded = true
+        }
+    }
+
+    private fun tryInit(
+        modelPath: String,
+        contextLength: Int,
+        backendChoice: Backend,
+        label: String,
+    ): Engine? = try {
+        val cfg = EngineConfig(
+            modelPath = modelPath,
+            backend = backendChoice,
+            maxNumTokens = contextLength.coerceAtLeast(1024),
+        )
+        val e = Engine(cfg)
+        e.initialize()
+        Log.i(TAG, "LiteRT-LM loaded on $label backend")
+        e
+    } catch (t: Throwable) {
+        Log.w(TAG, "LiteRT-LM $label init failed: ${t.message}")
+        null
+    }
+
+    override fun isLoaded(): Boolean = loaded
+
+    override fun generate(
+        prompt: String,
+        maxTokens: Int,
+        stopMarkers: List<String>,
+    ): Flow<String> = callbackFlow {
+        val e = engine
+        if (e == null) {
+            close(IllegalStateException("LiteRT-LM: no model loaded"))
+            return@callbackFlow
+        }
+        val system = extractSystem(prompt)
+        val userText = extractLastUserTurn(prompt)
+
+        // Re-create the Conversation when the system prompt changes (typically
+        // happens once per agent switch). The first call after load() always
+        // recreates because cachedSystemPrompt starts empty and conversation
+        // is null.
+        val needsNew = conversation == null || system != cachedSystemPrompt
+        if (needsNew) {
+            try { conversation?.close() } catch (_: Throwable) {}
+            conversation = e.createConversation(
+                ConversationConfig(
+                    samplerConfig = SamplerConfig(
+                        topK = 40,
+                        topP = 0.95,
+                        temperature = 0.8,
+                    ),
+                    systemInstruction = if (system.isNotEmpty())
+                        Contents.of(listOf(Content.Text(system))) else null,
+                )
+            )
+            cachedSystemPrompt = system
+            Log.i(TAG, "Conversation recreated with system prompt (${system.length} chars)")
+        }
+        val conv = conversation!!
+        val callback = object : MessageCallback {
+            override fun onMessage(message: Message) {
+                val text = message.toString()
+                if (text.isNotEmpty()) trySend(text)
+            }
+
+            override fun onDone() {
+                close()
+            }
+
+            override fun onError(throwable: Throwable) {
+                Log.e(TAG, "inference error", throwable)
+                close(throwable)
+            }
+        }
+        try {
+            conv.sendMessageAsync(
+                Contents.of(listOf(Content.Text(userText))),
+                callback,
+                emptyMap(),
+            )
+        } catch (t: Throwable) {
+            close(t)
+            return@callbackFlow
+        }
+        awaitClose {
+            try { conv.cancelProcess() } catch (_: Throwable) {}
+        }
+    }.flowOn(Dispatchers.IO)
+
+    override suspend fun unload() {
+        withContext(Dispatchers.IO) { doUnload() }
+    }
+
+    private fun doUnload() {
+        try { conversation?.close() } catch (_: Throwable) {}
+        try { engine?.close() } catch (_: Throwable) {}
+        conversation = null
+        engine = null
+        loaded = false
+    }
+
+    /** Pulls the last user message out of a prompt the PromptBuilder may have
+     *  formatted with ChatML / Llama / Gemma / Phi-4 templates. LiteRT-LM
+     *  applies its own template, so we must feed it the bare text. */
+    private fun extractLastUserTurn(prompt: String): String {
+        val markers = listOf(
+            "<|im_start|>user\n" to "<|im_end|>",
+            "<|start_header_id|>user<|end_header_id|>\n\n" to "<|eot_id|>",
+            "<start_of_turn>user\n" to "<end_of_turn>",
+            "<|user|>\n" to "<|end|>",
+        )
+        for ((open, close) in markers) {
+            val start = prompt.lastIndexOf(open)
+            if (start < 0) continue
+            val from = start + open.length
+            val end = prompt.indexOf(close, from)
+            if (end > from) return prompt.substring(from, end).trim()
+        }
+        return prompt
+    }
+
+    /** Pulls the system prompt out of a templated chat prompt. Falls back to
+     *  empty if none is present (e.g. for legacy agents without instructions). */
+    private fun extractSystem(prompt: String): String {
+        val markers = listOf(
+            "<|im_start|>system\n" to "<|im_end|>",
+            "<|start_header_id|>system<|end_header_id|>\n\n" to "<|eot_id|>",
+            "<start_of_turn>system\n" to "<end_of_turn>",
+            "<|system|>\n" to "<|end|>",
+        )
+        for ((open, close) in markers) {
+            val start = prompt.indexOf(open)
+            if (start < 0) continue
+            val from = start + open.length
+            val end = prompt.indexOf(close, from)
+            if (end > from) return prompt.substring(from, end).trim()
+        }
+        return ""
+    }
+
+    private companion object {
+        const val TAG = "LiteRtLmBackend"
+    }
+}

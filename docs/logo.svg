@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="120" height="120">
+  <!-- Knit lattice mark — 3 cols x 4 rows of V-shaped stitches.
+       Plum 900 (#4A1942) base, Peach 700 (#D97757) center accent.
+       Mirrors app/src/main/res/drawable/ic_launcher_foreground.xml. -->
+  <rect width="108" height="108" rx="22" fill="#FFF6F0"/>
+  <g fill="none" stroke-width="5" stroke-linecap="round">
+    <!-- Row 1 -->
+    <path stroke="#4A1942" d="M 18 18 L 30 30 L 42 18 M 42 18 L 54 30 L 66 18 M 66 18 L 78 30 L 90 18"/>
+    <!-- Row 2 -->
+    <path stroke="#4A1942" d="M 18 36 L 30 48 L 42 36 M 42 36 L 54 48 L 66 36 M 66 36 L 78 48 L 90 36"/>
+    <!-- Row 3: left + right plum -->
+    <path stroke="#4A1942" d="M 18 54 L 30 66 L 42 54 M 66 54 L 78 66 L 90 54"/>
+    <!-- Row 3: center peach accent -->
+    <path stroke="#D97757" d="M 42 54 L 54 66 L 66 54"/>
+    <!-- Row 4 -->
+    <path stroke="#4A1942" d="M 18 72 L 30 84 L 42 72 M 42 72 L 54 84 L 66 72 M 66 72 L 78 84 L 90 72"/>
+  </g>
+</svg>

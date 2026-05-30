@@ -16,6 +16,10 @@ data class ModelSpec(
     @SerialName("checksum_sha256") val checksumSha256: String,
     @SerialName("min_ram_gb") val minRamGb: Double,
     val license: String,
+    @SerialName("hf_repo") val hfRepo: String = "",
+    @SerialName("model_lib") val modelLib: String = "",
+    // "gguf" → llama.cpp (CPU + KleidiAI). "task" → LiteRT-LM (GPU on Mali/Adreno).
+    val format: String = "gguf",
 )
 
 @Serializable

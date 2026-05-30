@@ -39,14 +39,13 @@ class LLamaAndroid {
     // Max NEW tokens to generate per turn (beyond the prompt).
     private val nlen: Int = 2048
 
-    // Must match n_ctx set in new_context (llama-android.cpp). Used to clamp the
-    // generation end position so prompt + new tokens never exceed the KV cache.
-    private val nCtx: Int = 2048
+    // Actual context window used for the loaded model. Set by load().
+    @Volatile private var nCtx: Int = 4096
 
     private external fun log_to_android()
     private external fun load_model(filename: String): Long
     private external fun free_model(model: Long)
-    private external fun new_context(model: Long): Long
+    private external fun new_context(model: Long, nCtx: Int): Long
     private external fun free_context(context: Long)
     private external fun backend_init(numa: Boolean)
     private external fun backend_free()
@@ -96,17 +95,21 @@ class LLamaAndroid {
         }
     }
 
-    suspend fun load(pathToModel: String) {
+    suspend fun load(pathToModel: String, contextLength: Int = 4096) {
         withContext(runLoop) {
             when (threadLocalState.get()) {
                 is State.Idle -> {
+                    // Cap at 8192: larger values balloon KV-cache RAM on mobile devices.
+                    val effectiveCtx = contextLength.coerceIn(512, 8192)
+                    nCtx = effectiveCtx
+
                     val model = load_model(pathToModel)
                     if (model == 0L)  throw IllegalStateException("load_model() failed")
 
-                    val context = new_context(model)
+                    val context = new_context(model, effectiveCtx)
                     if (context == 0L) throw IllegalStateException("new_context() failed")
 
-                    val batch = new_batch(2048, 0, 1)
+                    val batch = new_batch(effectiveCtx, 0, 1)
                     if (batch == 0L) throw IllegalStateException("new_batch() failed")
 
                     val sampler = new_sampler()

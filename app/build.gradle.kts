@@ -18,6 +18,12 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
+        // AppAuth needs the OAuth redirect scheme baked into the manifest so the
+        // OS routes the post-consent intent back to our process. This is a
+        // fixed app-defined scheme — the user pastes their own OAuth Client ID
+        // at runtime and registers this redirect URI on their Web OAuth client.
+        // See GmailConfig.REDIRECT_URI.
+        manifestPlaceholders["appAuthRedirectScheme"] = "com.privateai.gallery.knit"
     }
     buildFeatures { compose = true }
     compileOptions {
@@ -54,6 +60,10 @@ dependencies {
     implementation(libs.mlkit.text.recognition)
     implementation(libs.androidx.core.splashscreen)
     implementation(project(":llama"))
+    implementation(project(":mlc4j"))
+    implementation(libs.litertlm)
+    implementation(libs.appauth)
+    implementation(libs.androidx.browser)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)

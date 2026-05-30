@@ -462,7 +462,11 @@ class ChatViewModel @Inject constructor(
 
     private companion object {
         const val MAX_HISTORY_TURNS = 6
-        const val MAX_TOOL_ITERATIONS = 3
+        // High enough for the Email Triage workflow: 1 list + ~10 set_priority
+        // + ~5 create_draft. The loop also exits naturally as soon as the
+        // model emits text instead of a tool call, so this is a safety cap,
+        // not an expected length.
+        const val MAX_TOOL_ITERATIONS = 25
         const val MAX_TITLE_CHARS = 40
     }
 }

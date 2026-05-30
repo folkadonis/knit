@@ -37,6 +37,9 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.decodeFromString
 
 /** Which top-level tab is showing once a model is loaded. */
 enum class MainTab { Home, Chats, Settings }
@@ -87,6 +90,7 @@ class MainViewModel @Inject constructor(
     val state: StateFlow<AppState> = _state.asStateFlow()
 
     private val prefs = context.getSharedPreferences("app_prefs", Context.MODE_PRIVATE)
+    private val hfJson = Json { ignoreUnknownKeys = true }
 
     // Default OFF: don't gate first-run downloads on Wi-Fi. Users can opt in
     // via Settings if they want to protect mobile data on subsequent fetches.
@@ -125,7 +129,8 @@ class MainViewModel @Inject constructor(
     val currentModelName: String? get() = modelSpec?.displayName
 
     private fun fileFor(spec: ModelSpec): File =
-        File(context.filesDir, "models/${spec.modelId}.gguf")
+        if (spec.hfRepo.isNotEmpty()) File(context.filesDir, "models/${spec.modelId}")
+        else File(context.filesDir, "models/${spec.modelId}.task")
 
     private val modelFile: File?
         get() = modelSpec?.let { fileFor(it) }
@@ -136,11 +141,13 @@ class MainViewModel @Inject constructor(
         prefs.edit().putString("selected_model_id", id).apply()
     }
 
-    /** Ids of available models whose target file is fully downloaded (length matches). */
+    /** Ids of available models whose target file is fully downloaded.
+     *  For catalog models with unknown size (fileSizeBytes==0) we only check existence. */
     private fun downloadedIds(): Set<String> =
         availableModels().filter { spec ->
             val f = fileFor(spec)
-            f.exists() && f.length() == spec.fileSizeBytes
+            if (spec.hfRepo.isNotEmpty()) f.isDirectory && File(f, ".complete").exists()
+            else f.exists() && if (spec.fileSizeBytes > 0L) f.length() == spec.fileSizeBytes else f.length() > 0L
         }.map { it.modelId }.toSet()
 
     private var downloadJob: Job? = null
@@ -177,9 +184,10 @@ class MainViewModel @Inject constructor(
             val savedId = savedModelId()
             val saved = availableModels().firstOrNull { it.modelId == savedId }
             val savedFile = saved?.let { fileFor(it) }
-            if (saved != null && savedFile != null &&
-                savedFile.exists() && savedFile.length() == saved.fileSizeBytes
-            ) {
+            if (saved != null && savedFile != null && (
+                if (saved.hfRepo.isNotEmpty()) savedFile.isDirectory && File(savedFile, ".complete").exists()
+                else savedFile.exists() && if (saved.fileSizeBytes > 0L) savedFile.length() == saved.fileSizeBytes else savedFile.length() > 0L
+            )) {
                 modelSpec = saved
                 loadModel()
             } else if (!prefs.getBoolean(KEY_ONBOARDING_DONE, false)) {
@@ -198,7 +206,9 @@ class MainViewModel @Inject constructor(
         modelSpec = spec
         persistModelId(spec.modelId)
         val file = fileFor(spec)
-        if (file.exists() && file.length() == spec.fileSizeBytes) {
+        val ready = if (spec.hfRepo.isNotEmpty()) file.isDirectory && File(file, ".complete").exists()
+                    else file.exists() && if (spec.fileSizeBytes > 0L) file.length() == spec.fileSizeBytes else file.length() > 0L
+        if (ready) {
             viewModelScope.launch { loadModel() }
         } else {
             startDownload()
@@ -243,8 +253,12 @@ class MainViewModel @Inject constructor(
     }
 
     /** True if [agentId] is one of the pre-seeded built-in agents (not user-created). */
+    /** True for agents that ship as core defaults and shouldn't be deletable.
+     *  Other seeded "starter" agents (Researcher, Engineer, Tax Helper, etc.)
+     *  can be removed by the user; this gate only protects Quick Chat, Email
+     *  Triage, and Doc Q&A. */
     fun isBuiltinAgent(agentId: String): Boolean =
-        com.privateai.gallery.data.CustomAgentStore.SEED_AGENTS.any { it.agentId == agentId }
+        agentId in com.privateai.gallery.data.CustomAgentStore.DEFAULT_AGENT_IDS
 
     /** Starts a fresh session within the currently active chat. */
     fun startNewSession() {
@@ -393,7 +407,11 @@ class MainViewModel @Inject constructor(
     fun downloadedModelsTotalBytes(): Long =
         availableModels().sumOf { spec ->
             val f = fileFor(spec)
-            if (f.exists()) f.length() else 0L
+            if (spec.hfRepo.isNotEmpty()) {
+                if (f.isDirectory) f.walkTopDown().filter { it.isFile }.sumOf { it.length() } else 0L
+            } else {
+                if (f.exists()) f.length() else 0L
+            }
         }
 
     /**
@@ -408,8 +426,11 @@ class MainViewModel @Inject constructor(
                 withContext(Dispatchers.IO) { backend.unload() }
             } catch (e: Exception) { /* ignore */ }
             withContext(Dispatchers.IO) {
-                availableModels().forEach { fileFor(it).delete() }
-                File(context.filesDir, "models").listFiles()?.forEach { it.delete() }
+                availableModels().forEach { spec ->
+                    val f = fileFor(spec)
+                    if (f.isDirectory) f.deleteRecursively() else f.delete()
+                }
+                File(context.filesDir, "models").listFiles()?.forEach { it.deleteRecursively() }
             }
             sideloaded.clearAll()
             modelSpec = null
@@ -436,7 +457,7 @@ class MainViewModel @Inject constructor(
             }
             withContext(Dispatchers.IO) {
                 val spec = availableModels().firstOrNull { it.modelId == modelId }
-                spec?.let { fileFor(it).delete() }
+                spec?.let { s -> val f = fileFor(s); if (f.isDirectory) f.deleteRecursively() else f.delete() }
             }
             if (modelId.startsWith("sideloaded-")) {
                 sideloaded.remove(modelId)
@@ -483,7 +504,7 @@ class MainViewModel @Inject constructor(
                 if (!name.isNullOrBlank()) return name
             }
         }
-        return uri.lastPathSegment?.substringAfterLast('/') ?: "model.gguf"
+        return uri.lastPathSegment?.substringAfterLast('/') ?: "model.task"
     }
 
     /** Downloads the model (resumable), then loads it. */
@@ -504,24 +525,28 @@ class MainViewModel @Inject constructor(
 
     private suspend fun downloadResumable() {
         val spec = modelSpec ?: return
+        if (spec.hfRepo.isNotEmpty()) downloadMlcModel(spec) else downloadSingleFile(spec)
+    }
+
+    private suspend fun downloadSingleFile(spec: ModelSpec) {
         if (_wifiOnly.value && !isOnWifi()) {
             throw IllegalStateException("Wi-Fi only is on. Connect to Wi-Fi, or turn it off in Settings.")
         }
         val dest = fileFor(spec)
         dest.parentFile?.mkdirs()
-        val total = spec.fileSizeBytes
+        val catalogSize = spec.fileSizeBytes
+        // Resume from wherever we left off, regardless of whether we know the total.
         var existing = if (dest.exists()) dest.length() else 0L
-        if (existing > total) {
-            // Corrupt/oversized partial — start over.
+        if (catalogSize > 0L && existing > catalogSize) {
             dest.delete()
             existing = 0L
         }
-        if (existing == total) return
+        if (catalogSize > 0L && existing == catalogSize) return
 
         _state.value = AppState.Downloading(
-            percent = if (total > 0) (existing * 100 / total).toInt() else 0,
+            percent = if (catalogSize > 0) (existing * 100 / catalogSize).toInt() else 0,
             downloadedBytes = existing,
-            totalBytes = total,
+            totalBytes = catalogSize,
         )
 
         val conn = (URL(spec.downloadUrl).openConnection() as HttpURLConnection).apply {
@@ -532,19 +557,31 @@ class MainViewModel @Inject constructor(
         }
         try {
             conn.inputStream.use { input ->
+                // Use Content-Length from response to show real progress when catalog size unknown.
+                val responseLen = conn.contentLengthLong
+                val total = when {
+                    catalogSize > 0L -> catalogSize
+                    responseLen > 0L -> existing + responseLen  // Range responses give remaining bytes
+                    else -> 0L
+                }
+                if (total > 0L && total != catalogSize) {
+                    _state.value = AppState.Downloading(
+                        percent = if (total > 0) (existing * 100 / total).toInt() else 0,
+                        downloadedBytes = existing,
+                        totalBytes = total,
+                    )
+                }
                 RandomAccessFile(dest, "rw").use { out ->
                     out.seek(existing)
                     val buf = ByteArray(64 * 1024)
                     var downloaded = existing
                     var lastEmitted = existing
                     while (true) {
-                        // Cancellation-safe: bail out promptly when the job is cancelled.
                         if (downloadJob?.isActive == false) throw CancellationException()
                         val n = input.read(buf)
                         if (n < 0) break
                         out.write(buf, 0, n)
                         downloaded += n
-                        // Throttle UI updates to ~every 1MB.
                         if (total > 0 && downloaded - lastEmitted >= 1_000_000L) {
                             lastEmitted = downloaded
                             _state.value = AppState.Downloading(
@@ -559,12 +596,111 @@ class MainViewModel @Inject constructor(
         } finally {
             conn.disconnect()
         }
+    }
 
-        // Length check is sufficient for this validation build (SHA skipped to save device CPU).
-        val finalLen = dest.length()
-        if (total > 0 && finalLen != total) {
-            throw IllegalStateException("Download stopped early ($finalLen of $total bytes). Try again.")
+    private suspend fun downloadMlcModel(spec: ModelSpec) {
+        if (_wifiOnly.value && !isOnWifi()) {
+            throw IllegalStateException("Wi-Fi only is on. Connect to Wi-Fi, or turn it off in Settings.")
         }
+        val destDir = fileFor(spec)
+        withContext(Dispatchers.IO) { destDir.mkdirs() }
+
+        val files = withContext(Dispatchers.IO) { fetchHfFileTree(spec.hfRepo) }
+        val total = files.sumOf { it.size }
+        var overallDownloaded = 0L
+
+        _state.value = AppState.Downloading(0, 0, total)
+
+        for (fileEntry in files) {
+            if (downloadJob?.isActive == false) throw CancellationException()
+            val dest = File(destDir, fileEntry.path)
+            withContext(Dispatchers.IO) { dest.parentFile?.mkdirs() }
+
+            val existingBytes = withContext(Dispatchers.IO) {
+                if (dest.exists() && fileEntry.size > 0) dest.length() else 0L
+            }
+
+            if (existingBytes == fileEntry.size && fileEntry.size > 0) {
+                overallDownloaded += fileEntry.size
+                _state.value = AppState.Downloading(
+                    percent = if (total > 0) (overallDownloaded * 100 / total).toInt() else 0,
+                    downloadedBytes = overallDownloaded,
+                    totalBytes = total,
+                )
+                continue
+            }
+
+            overallDownloaded += existingBytes
+            val fileUrl = "https://huggingface.co/${spec.hfRepo}/resolve/main/${fileEntry.path}"
+            val writtenBytes = withContext(Dispatchers.IO) {
+                downloadFileSegment(fileUrl, dest, existingBytes, overallDownloaded, total)
+            }
+            overallDownloaded += writtenBytes
+            _state.value = AppState.Downloading(
+                percent = if (total > 0) (overallDownloaded * 100 / total).toInt() else 0,
+                downloadedBytes = overallDownloaded,
+                totalBytes = total,
+            )
+        }
+
+        withContext(Dispatchers.IO) { File(destDir, ".complete").createNewFile() }
+    }
+
+    private fun fetchHfFileTree(hfRepo: String): List<HfFileEntry> {
+        val url = "https://huggingface.co/api/models/$hfRepo/tree/main?limit=1000"
+        val conn = URL(url).openConnection() as HttpURLConnection
+        conn.connectTimeout = 30_000
+        conn.readTimeout = 60_000
+        return try {
+            val body = conn.inputStream.bufferedReader().readText()
+            hfJson.decodeFromString<List<HfFileEntry>>(body).filter { it.type == "file" }
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun downloadFileSegment(
+        url: String,
+        dest: File,
+        skip: Long,
+        overallBase: Long,
+        overallTotal: Long,
+    ): Long {
+        var written = 0L
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            if (skip > 0) setRequestProperty("Range", "bytes=$skip-")
+            connectTimeout = 30_000
+            readTimeout = 30_000
+            instanceFollowRedirects = true
+        }
+        try {
+            conn.inputStream.use { input ->
+                RandomAccessFile(dest, "rw").use { out ->
+                    out.seek(skip)
+                    val buf = ByteArray(64 * 1024)
+                    var lastEmitted = overallBase
+                    while (true) {
+                        if (downloadJob?.isActive == false) throw CancellationException()
+                        val n = input.read(buf)
+                        if (n < 0) break
+                        out.write(buf, 0, n)
+                        written += n
+                        val nowOverall = overallBase + written
+                        if (overallTotal > 0 && nowOverall - lastEmitted >= 1_000_000L) {
+                            lastEmitted = nowOverall
+                            _state.value = AppState.Downloading(
+                                percent = (nowOverall * 100 / overallTotal).toInt(),
+                                downloadedBytes = nowOverall,
+                                totalBytes = overallTotal,
+                            )
+                        }
+                    }
+                }
+            }
+        } finally {
+            conn.disconnect()
+        }
+        return written
     }
 
     private suspend fun loadModel() {
@@ -578,7 +714,12 @@ class MainViewModel @Inject constructor(
                 // Always unload first: when switching models, the backend may still
                 // hold the previous one and load() would silently keep using it.
                 if (backend.isLoaded()) backend.unload()
-                backend.load(fileFor(spec).absolutePath, spec.contextLength)
+                // The dispatcher picks llama.cpp (gguf) vs LiteRT-LM (task) by spec.format.
+                (backend as? com.privateai.gallery.inference.DispatchingInferenceBackend)
+                    ?.setFormat(spec.format)
+                val mlcPath = if (spec.hfRepo.isNotEmpty()) "${fileFor(spec).absolutePath}|${spec.modelLib}"
+                              else fileFor(spec).absolutePath
+                backend.load(mlcPath, spec.contextLength)
             }
             loadedModel.family = spec.family
             // Auto-resume the last-used agent if one is persisted and still
@@ -629,3 +770,10 @@ class MainViewModel @Inject constructor(
         const val KEY_ONBOARDING_DONE = "onboarding_done"
     }
 }
+
+@Serializable
+private data class HfFileEntry(
+    val type: String = "file",
+    val path: String,
+    val size: Long = 0L,
+)

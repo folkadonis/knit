@@ -8,6 +8,8 @@ import com.privateai.gallery.data.KeyVault
 import com.privateai.gallery.data.MIGRATION_1_2
 import com.privateai.gallery.data.MIGRATION_2_3
 import com.privateai.gallery.data.MIGRATION_3_4
+import com.privateai.gallery.data.MIGRATION_4_5
+import com.privateai.gallery.data.MIGRATION_5_6
 import com.privateai.gallery.data.RoomConversationStore
 import com.privateai.gallery.rag.KnowledgeAugmenter
 import com.privateai.gallery.rag.KnowledgeService
@@ -43,7 +45,7 @@ object DatabaseModule {
         val factory = SupportOpenHelperFactory(keys.dbKey)
         return Room.databaseBuilder(context, AppDatabase::class.java, ENCRYPTED_DB)
             .openHelperFactory(factory)
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
             .build()
     }
 

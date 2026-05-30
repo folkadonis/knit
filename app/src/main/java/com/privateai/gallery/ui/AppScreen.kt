@@ -28,9 +28,12 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -67,6 +70,9 @@ import com.privateai.gallery.ui.chat.ChatViewModel
 @Composable
 fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
     val state by viewModel.state.collectAsState()
+
+    // Global "send this email?" gate. Sits on top of whatever screen is showing.
+    GmailSendConsentOverlay()
 
     when (val s = state) {
         is AppState.CheckingModel -> Centered { LoadingBlock("Checking your model") }
@@ -166,7 +172,8 @@ private fun TabShell(state: AppState.Tab, viewModel: MainViewModel) {
             when (tab) {
                 MainTab.Home -> HomeTab(
                     modelName = viewModel.currentModelName,
-                    onAgentClick = { viewModel.showAgentDetail(it) },
+                    onAgentClick = { viewModel.selectAgent(it) },
+                    onAgentLongClick = { viewModel.showAgentDetail(it) },
                     onSwitchModel = { viewModel.switchModel() },
                 )
                 MainTab.Chats -> ChatsTab(viewModel = viewModel)
@@ -191,29 +198,39 @@ private fun BottomNavBar(current: MainTab, onSelect: (MainTab) -> Unit) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(top = 6.dp, bottom = 10.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
         ) {
-            BottomNavItem("Home", current == MainTab.Home) { onSelect(MainTab.Home) }
-            BottomNavItem("Chats", current == MainTab.Chats) { onSelect(MainTab.Chats) }
-            BottomNavItem("Settings", current == MainTab.Settings) { onSelect(MainTab.Settings) }
+            BottomNavItem("🏠", "Home", current == MainTab.Home) { onSelect(MainTab.Home) }
+            BottomNavItem("💬", "Chats", current == MainTab.Chats) { onSelect(MainTab.Chats) }
+            BottomNavItem("⚙️", "Settings", current == MainTab.Settings) { onSelect(MainTab.Settings) }
         }
     }
 }
 
 @Composable
-private fun BottomNavItem(label: String, selected: Boolean, onClick: () -> Unit) {
+private fun BottomNavItem(icon: String, label: String, selected: Boolean, onClick: () -> Unit) {
     val color = if (selected) KnitTheme.colors.brandPrimary else KnitTheme.colors.smoke
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .clickable(onClick = onClick)
-            .padding(horizontal = 24.dp, vertical = 6.dp),
+            .padding(horizontal = 24.dp, vertical = 4.dp),
     ) {
+        Box(
+            modifier = if (selected) Modifier
+                .clip(RoundedCornerShape(16.dp))
+                .background(KnitTheme.colors.plum50)
+                .padding(horizontal = 16.dp, vertical = 2.dp)
+            else Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+        ) {
+            Text(icon, style = KnitTheme.typography.body)
+        }
+        Spacer(Modifier.height(2.dp))
         Text(
             label,
             style = KnitTheme.typography.caption.copy(
-                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.Medium
+                fontWeight = if (selected) androidx.compose.ui.text.font.FontWeight.SemiBold
                 else androidx.compose.ui.text.font.FontWeight.Normal,
             ),
             color = color,
@@ -229,6 +246,7 @@ private fun BottomNavItem(label: String, selected: Boolean, onClick: () -> Unit)
 private fun HomeTab(
     modelName: String?,
     onAgentClick: (AgentSpec) -> Unit,
+    onAgentLongClick: (AgentSpec) -> Unit = {},
     onSwitchModel: () -> Unit,
     mainViewModel: MainViewModel = hiltViewModel(),
 ) {
@@ -342,6 +360,7 @@ private fun HomeTab(
                         isFavorite = agent.agentId in favorites,
                         onClick = { onAgentClick(agent) },
                         onLongClick = { actionTarget = agent },
+                        onDetailClick = { onAgentLongClick(agent) },
                     )
                 }
             }
@@ -371,6 +390,15 @@ private fun HomeTab(
             title = { Text(target.name, style = KnitTheme.typography.h3) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    TextButton(
+                        onClick = {
+                            onAgentLongClick(target)
+                            actionTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("ⓘ View details", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.body)
+                    }
                     TextButton(
                         onClick = {
                             mainViewModel.toggleFavoriteAgent(target.agentId)
@@ -921,6 +949,7 @@ private fun AgentCard(
     isFavorite: Boolean = false,
     onClick: () -> Unit,
     onLongClick: (() -> Unit)? = null,
+    onDetailClick: (() -> Unit)? = null,
 ) {
     Card(
         modifier = Modifier
@@ -936,13 +965,13 @@ private fun AgentCard(
         border = androidx.compose.foundation.BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
     ) {
         Row(
-            modifier = Modifier.padding(16.dp).fillMaxWidth(),
+            modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .clip(RoundedCornerShape(10.dp))
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(12.dp))
                     .background(KnitTheme.colors.plum50),
                 contentAlignment = Alignment.Center,
             ) {
@@ -964,13 +993,25 @@ private fun AgentCard(
                 if (agent.description.isNotBlank()) {
                     Text(agent.description, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
                 }
-                // Capability chips — only shown when at least one applies.
                 val hasBadges = agent.usesTools || agent.hasKnowledge || agent.knowledgeFile != null
                 if (hasBadges) {
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         if (agent.usesTools) AgentBadge("🔧 Tools")
                         if (agent.hasKnowledge || agent.knowledgeFile != null) AgentBadge("📎 KB")
                     }
+                }
+            }
+            // Detail chevron — gives a tap target that doesn't trigger the primary
+            // "start chat" action. 48dp to meet minimum touch-target size.
+            if (onDetailClick != null) {
+                Box(
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(onClick = onDetailClick),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text("›", style = KnitTheme.typography.h2, color = KnitTheme.colors.smoke)
                 }
             }
         }
@@ -1017,107 +1058,114 @@ private fun ChattingScreen(
         chatViewModel.setAgent(agent.agentId, agent.systemPrompt, agent.usesTools, context, resolved)
     }
     var renaming by remember { mutableStateOf(false) }
+    var menuExpanded by remember { mutableStateOf(false) }
+    val cloudVm: CloudToolsViewModel = hiltViewModel()
+    val cloudOn by cloudVm.enabled.collectAsState()
+    val webOn by chatViewModel.webSearchOn.collectAsState()
+    val webActive = cloudOn && webOn
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+
     Column(modifier = Modifier.fillMaxSize()) {
-        // Top bar — hairline under it separates from chat per spec.
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        // Top bar
+        Surface(
+            color = KnitTheme.colors.surfaceWhite,
+            border = BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
         ) {
-            Box(
+            Row(
                 modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(KnitTheme.colors.plum50),
-                contentAlignment = Alignment.Center,
+                    .fillMaxWidth()
+                    .padding(start = 4.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(
-                    agent.icon,
-                    style = KnitTheme.typography.h3,
-                    color = KnitTheme.colors.plum900,
-                )
-            }
-            Spacer(Modifier.width(12.dp))
-            ChatHeadlineBlock(
-                title = chatUi.title,
-                agentName = agent.name,
-                modelName = modelName,
-                onRename = { renaming = true },
-                modifier = Modifier.weight(1f),
-            )
-            // Cloud-tools indicator — visible whenever the toggle is on so
-            // users are never surprised that an agent might reach out.
-            val cloudVm: CloudToolsViewModel = hiltViewModel()
-            val cloudOn by cloudVm.enabled.collectAsState()
-            if (cloudOn) {
+                // Back button — full 48dp touch target
+                IconButton(onClick = onBackToAgents) {
+                    Text("←", style = KnitTheme.typography.h2, color = KnitTheme.colors.brandPrimary)
+                }
+                // Agent avatar
                 Box(
                     modifier = Modifier
-                        .padding(end = 6.dp)
-                        .clip(RoundedCornerShape(KnitTheme.radius.sm))
-                        .background(KnitTheme.colors.peach50)
-                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(KnitTheme.colors.plum50),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        "CLOUD",
-                        style = KnitTheme.typography.overline,
-                        color = KnitTheme.colors.peach900,
-                    )
+                    Text(agent.icon, style = KnitTheme.typography.body, color = KnitTheme.colors.plum900)
                 }
-            }
-            // Per-chat web search toggle — works on any agent. Disabled (and
-            // told why) when Cloud tools is off globally.
-            val webOn by chatViewModel.webSearchOn.collectAsState()
-            val webPillOn = cloudOn && webOn
-            Box(
-                modifier = Modifier
-                    .padding(end = 6.dp)
-                    .clip(RoundedCornerShape(KnitTheme.radius.sm))
-                    .background(
-                        if (webPillOn) KnitTheme.colors.peach700 else KnitTheme.colors.surfaceWhite
-                    )
-                    .border(
-                        BorderStroke(0.5.dp, if (cloudOn) KnitTheme.colors.peach700 else KnitTheme.colors.mist),
-                        RoundedCornerShape(KnitTheme.radius.sm),
-                    )
-                    .clickable(enabled = cloudOn) { chatViewModel.setWebSearch(!webOn) }
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
-            ) {
-                Text(
-                    if (webPillOn) "🌐 Web on" else if (cloudOn) "🌐 Web" else "🌐 Web (off)",
-                    style = KnitTheme.typography.caption,
-                    color = when {
-                        webPillOn -> KnitTheme.colors.cream
-                        cloudOn -> KnitTheme.colors.peach900
-                        else -> KnitTheme.colors.smoke
-                    },
+                Spacer(Modifier.width(8.dp))
+                // Headline (long-press to rename)
+                ChatHeadlineBlock(
+                    title = chatUi.title,
+                    agentName = agent.name,
+                    modelName = modelName,
+                    onRename = { renaming = true },
+                    modifier = Modifier.weight(1f),
                 )
-            }
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            TextButton(onClick = {
-                val md = chatViewModel.shareableMarkdown(agent.name)
-                if (md.isBlank()) {
-                    android.widget.Toast.makeText(ctx, "Nothing to share yet", android.widget.Toast.LENGTH_SHORT).show()
-                } else {
-                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
-                        type = "text/plain"
-                        putExtra(android.content.Intent.EXTRA_TEXT, md)
-                        putExtra(android.content.Intent.EXTRA_SUBJECT, chatUi.title ?: "Chat with ${agent.name}")
-                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                // Web search toggle — icon-only, highlighted when active
+                if (cloudOn) {
+                    IconButton(
+                        onClick = { chatViewModel.setWebSearch(!webOn) },
+                    ) {
+                        Box(
+                            modifier = if (webActive) Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(KnitTheme.colors.peach700)
+                                .padding(horizontal = 4.dp, vertical = 2.dp)
+                            else Modifier,
+                        ) {
+                            Text(
+                                "🌐",
+                                style = KnitTheme.typography.body,
+                            )
+                        }
                     }
-                    ctx.startActivity(android.content.Intent.createChooser(send, "Share chat"))
                 }
-            }) {
-                Text("Share", color = KnitTheme.colors.smoke, style = KnitTheme.typography.caption)
-            }
-            TextButton(onClick = onNewChat) {
-                Text("New", color = KnitTheme.colors.brandPrimary, style = KnitTheme.typography.caption)
-            }
-            TextButton(onClick = onBackToAgents) {
-                Text("Agents", color = KnitTheme.colors.smoke, style = KnitTheme.typography.caption)
+                // Overflow menu — New chat + Share
+                Box {
+                    IconButton(onClick = { menuExpanded = true }) {
+                        Text("⋮", style = KnitTheme.typography.h2, color = KnitTheme.colors.smoke)
+                    }
+                    DropdownMenu(
+                        expanded = menuExpanded,
+                        onDismissRequest = { menuExpanded = false },
+                    ) {
+                        DropdownMenuItem(
+                            text = { Text("New chat", style = KnitTheme.typography.body) },
+                            onClick = { menuExpanded = false; onNewChat() },
+                        )
+                        DropdownMenuItem(
+                            text = { Text("Share", style = KnitTheme.typography.body) },
+                            onClick = {
+                                menuExpanded = false
+                                val md = chatViewModel.shareableMarkdown(agent.name)
+                                if (md.isBlank()) {
+                                    android.widget.Toast.makeText(ctx, "Nothing to share yet", android.widget.Toast.LENGTH_SHORT).show()
+                                } else {
+                                    val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(android.content.Intent.EXTRA_TEXT, md)
+                                        putExtra(android.content.Intent.EXTRA_SUBJECT, chatUi.title ?: "Chat with ${agent.name}")
+                                        addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    ctx.startActivity(android.content.Intent.createChooser(send, "Share chat"))
+                                }
+                            },
+                        )
+                        if (cloudOn) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        if (webActive) "🌐 Web search: ON" else "🌐 Web search: OFF",
+                                        style = KnitTheme.typography.body,
+                                        color = if (webActive) KnitTheme.colors.peach700 else KnitTheme.colors.smoke,
+                                    )
+                                },
+                                onClick = { menuExpanded = false; chatViewModel.setWebSearch(!webOn) },
+                            )
+                        }
+                    }
+                }
             }
         }
-        HorizontalDivider(color = KnitTheme.colors.borderDefault, thickness = 0.5.dp)
 
         if (renaming) {
             RenameSessionDialog(
@@ -1220,9 +1268,6 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
 
 @Composable
 private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainViewModel) {
-    val ggufPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) viewModel.sideloadModel(uri)
-    }
     var pendingRemoval by remember { mutableStateOf<com.privateai.gallery.model.ModelSpec?>(null) }
 
     Column(
@@ -1283,23 +1328,15 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "Already have a .gguf file? Load it straight from your device.",
+                    "Need a different model?",
                     style = KnitTheme.typography.body,
                     color = KnitTheme.colors.ink,
                 )
                 Text(
-                    "Include \"llama\" or \"qwen\" in the filename so Knit picks the right chat template. Otherwise it falls back to Qwen.",
+                    "Models are downloaded from the mlc-ai HuggingFace org (Apache 2.0, no login required). Sideloading is not supported in this build — all models must be downloaded from the catalog above.",
                     style = KnitTheme.typography.caption,
                     color = KnitTheme.colors.smoke,
                 )
-                Spacer(Modifier.height(4.dp))
-                OutlinedButton(
-                    onClick = { ggufPicker.launch(arrayOf("*/*")) },
-                    shape = RoundedCornerShape(KnitTheme.radius.md),
-                    border = BorderStroke(1.dp, KnitTheme.colors.brandPrimary),
-                ) {
-                    Text("Sideload .gguf", color = KnitTheme.colors.brandPrimary)
-                }
             }
         }
     }
@@ -1563,6 +1600,8 @@ private fun SettingsScreen(
 
         CloudToolsSection()
 
+        GmailConnectSection()
+
         // Agents management section
         val agentList by mainViewModel.agents.collectAsState()
         SettingsSection("Agents") {
@@ -1660,6 +1699,107 @@ private fun CloudToolsSection(vm: CloudToolsViewModel = hiltViewModel()) {
             enabled = enabled && urlInput.trim().trimEnd('/') != url,
             label = "Save endpoint",
         )
+    }
+}
+
+/** Gmail OAuth section — user pastes their own OAuth Client ID, then connects. */
+@Composable
+private fun GmailConnectSection() {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val vm: GmailConnectViewModel = hiltViewModel()
+    val email by vm.connectedEmail.collectAsState()
+    val savedClientId by vm.clientId.collectAsState()
+    var clientIdInput by remember(savedClientId) { mutableStateOf(savedClientId) }
+    val hasClientId = savedClientId.isNotEmpty()
+
+    SettingsSection("Gmail (Email Triage)") {
+        Text(
+            "Lets the Email Triage agent read your inbox, label priorities, and draft replies. " +
+                "Sending always pops a confirmation dialog — you tap to send. " +
+                "Uses your own Google Cloud OAuth client so quota and credentials stay yours.",
+            style = KnitTheme.typography.caption,
+            color = KnitTheme.colors.smoke,
+        )
+
+        OutlinedTextField(
+            value = clientIdInput,
+            onValueChange = { clientIdInput = it },
+            singleLine = true,
+            label = { Text("OAuth Client ID", style = KnitTheme.typography.caption) },
+            placeholder = {
+                Text(
+                    "123456789-abc.apps.googleusercontent.com",
+                    style = KnitTheme.typography.body,
+                    color = KnitTheme.colors.mist,
+                )
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            KnitOutlinedButton(
+                onClick = { vm.saveClientId(clientIdInput) },
+                enabled = clientIdInput.trim() != savedClientId && clientIdInput.trim().isNotEmpty(),
+                label = "Save Client ID",
+            )
+            if (hasClientId) {
+                KnitOutlinedButton(
+                    onClick = { vm.clearClientId() },
+                    label = "Forget",
+                )
+            }
+        }
+
+        Text(
+            "Setup (one time):\n" +
+                "1. console.cloud.google.com → APIs & Services → Credentials\n" +
+                "2. Create credentials → OAuth client ID → Application type: Web application\n" +
+                "3. Authorized redirect URIs → add: com.privateai.gallery.knit:/oauth2redirect\n" +
+                "4. APIs & Services → Library → enable Gmail API\n" +
+                "5. OAuth consent screen → add scopes: gmail.readonly, gmail.modify, gmail.send → add yourself as Test user\n" +
+                "6. Paste the Client ID above → Save → Connect",
+            style = KnitTheme.typography.caption,
+            color = KnitTheme.colors.smoke,
+        )
+
+        if (email != null) {
+            Text(
+                "Connected as $email",
+                style = KnitTheme.typography.body,
+                color = KnitTheme.colors.plum900,
+            )
+            KnitOutlinedButton(
+                onClick = { vm.disconnect() },
+                label = "Disconnect Gmail",
+            )
+        } else {
+            Text(
+                "Not connected.",
+                style = KnitTheme.typography.body,
+                color = KnitTheme.colors.smoke,
+            )
+            KnitOutlinedButton(
+                onClick = {
+                    try {
+                        val intent = android.content.Intent(
+                            ctx, com.privateai.gallery.gmail.ConnectGmailActivity::class.java,
+                        )
+                        ctx.startActivity(intent)
+                    } catch (t: Throwable) {
+                        android.widget.Toast.makeText(
+                            ctx,
+                            "Can't open sign-in: ${t.javaClass.simpleName}",
+                            android.widget.Toast.LENGTH_LONG,
+                        ).show()
+                    }
+                },
+                enabled = hasClientId,
+                label = if (hasClientId) "Connect Gmail" else "Save a Client ID first",
+            )
+        }
     }
 }
 

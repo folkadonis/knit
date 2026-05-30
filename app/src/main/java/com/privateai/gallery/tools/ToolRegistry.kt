@@ -3,6 +3,8 @@ package com.privateai.gallery.tools
 import android.content.Context
 import com.privateai.gallery.data.AgentMemoryStore
 import com.privateai.gallery.data.ConversationStore
+import com.privateai.gallery.gmail.GmailService
+import com.privateai.gallery.gmail.SendConsentGate
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -60,6 +62,8 @@ class RealToolRegistry @Inject constructor(
     @ApplicationContext private val context: Context,
     private val memoryStore: AgentMemoryStore,
     private val conversations: ConversationStore,
+    private val gmail: GmailService,
+    private val gmailSendGate: SendConsentGate,
 ) : ToolRegistry {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -124,6 +128,12 @@ class RealToolRegistry @Inject constructor(
         // Conversation history
         conversationSearchTool(conversations),
         recentConversationsTool(conversations),
+        // Gmail (gated by OAuth — tools return a friendly error when not signed in)
+        gmailListUnreadTool(gmail),
+        gmailGetTool(gmail),
+        gmailSetPriorityTool(gmail),
+        gmailCreateDraftTool(gmail),
+        gmailSendDraftTool(gmail, gmailSendGate),
     ).associateBy { it.name }
 
     /**

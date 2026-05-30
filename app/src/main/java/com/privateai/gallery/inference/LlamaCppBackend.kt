@@ -29,7 +29,7 @@ class LlamaCppBackend @Inject constructor() : InferenceBackend {
     private var loaded = false
 
     override suspend fun load(modelPath: String, contextLength: Int) {
-        engine.load(modelPath)
+        engine.load(modelPath, contextLength)
         loaded = true
     }
 

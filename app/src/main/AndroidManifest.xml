@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -30,6 +31,17 @@
             android:name=".inference.InferenceService"
             android:foregroundServiceType="dataSync"
             android:exported="false" />
+
+        <!-- OAuth sign-in screen for Gmail. Inherits the app theme so we
+             don't have to declare one (Theme.PrivateAIGallery isn't an
+             AppCompat theme and Activity lifecycle objects don't need one). -->
+        <activity
+            android:name=".gmail.ConnectGmailActivity"
+            android:exported="false" />
+
+        <!-- AppAuth's RedirectUriReceiverActivity is declared by the library
+             manifest with the appAuthRedirectScheme placeholder. We provide
+             the placeholder value in defaultConfig.manifestPlaceholders. -->
     </application>
 
 </manifest>

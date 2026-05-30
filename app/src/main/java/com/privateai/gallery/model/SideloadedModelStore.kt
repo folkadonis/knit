@@ -16,16 +16,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Persistent registry of user-sideloaded GGUF model files.
+ * Persistent registry of user-sideloaded model files.
  *
  * Files live next to catalog models in `files/models/`. A small index file
  * `files/sideloaded.json` remembers their display names and (guessed) chat
  * family so they survive process death and can be picked from the model
  * picker just like a downloaded catalog model.
- *
- * Purpose: when network access to model hosts is blocked (DNS failures on
- * certain Indian carriers, school/office Wi-Fi blocking huggingface.co,
- * etc.), the user can grab a GGUF on another device and import it via SAF.
  */
 @Singleton
 class SideloadedModelStore @Inject constructor(
@@ -61,7 +57,7 @@ class SideloadedModelStore @Inject constructor(
         onProgress: (copied: Long, total: Long) -> Unit = { _, _ -> },
     ): ModelSpec = withContext(Dispatchers.IO) {
         val modelId = "sideloaded-${UUID.randomUUID()}"
-        val dest = File(modelsDir, "$modelId.gguf")
+        val dest = File(modelsDir, "$modelId.task")
         val total = sizeOf(uri)
 
         try {
@@ -92,7 +88,7 @@ class SideloadedModelStore @Inject constructor(
         val family = guessFamily(displayName)
         val entry = Entry(
             modelId = modelId,
-            displayName = displayName.removeSuffix(".gguf"),
+            displayName = displayName.removeSuffix(".task").removeSuffix(".gguf"),
             family = family,
             fileSizeBytes = dest.length(),
         )
@@ -106,7 +102,7 @@ class SideloadedModelStore @Inject constructor(
     suspend fun remove(modelId: String) = withContext(Dispatchers.IO) {
         val current = loadIndex()
         if (current.entries.none { it.modelId == modelId }) return@withContext
-        File(modelsDir, "$modelId.gguf").delete()
+        File(modelsDir, "$modelId.task").delete()
         val updated = Index(current.entries.filterNot { it.modelId == modelId })
         persistIndex(updated)
         _models.value = updated.toModelSpecs()
@@ -114,7 +110,7 @@ class SideloadedModelStore @Inject constructor(
 
     /** Wipes every sideloaded model. Called from "Delete all downloaded models". */
     suspend fun clearAll() = withContext(Dispatchers.IO) {
-        loadIndex().entries.forEach { File(modelsDir, "${it.modelId}.gguf").delete() }
+        loadIndex().entries.forEach { File(modelsDir, "${it.modelId}.task").delete() }
         indexFile.delete()
         _models.value = emptyList()
     }
@@ -153,17 +149,17 @@ class SideloadedModelStore @Inject constructor(
 
     companion object {
         /**
-         * Best-effort chat family guess from filename. The chat template
-         * dispatcher only knows qwen and llama today; everything else falls
-         * back to qwen (often readable but suboptimal). Users can re-sideload
-         * with a renamed file if the guess is wrong.
+         * Best-effort chat family guess from filename. Falls back to "gemma"
+         * since Gemma is the primary supported family after the MediaPipe migration.
          */
         fun guessFamily(name: String): String {
             val lower = name.lowercase()
             return when {
-                "llama" in lower -> "llama"
                 "qwen" in lower -> "qwen"
-                else -> "qwen" // default — works passably for many ChatML-trained models
+                "gemma" in lower -> "gemma"
+                "llama" in lower -> "llama"
+                "phi" in lower -> "phi"
+                else -> "qwen"
             }
         }
     }

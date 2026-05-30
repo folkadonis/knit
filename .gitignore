@@ -8,3 +8,19 @@ local.properties
 captures/
 .externalNativeBuild/
 .cxx/
+
+# Editor / IDE caches
+.kotlin/
+.vscode/
+
+# JVM crash dumps from Gradle daemon OOMs
+hs_err_pid*.log
+replay_pid*.log
+
+# Local debugging artifacts
+build_log.txt
+preview.html
+
+# mlc4j stub module build outputs (src/ is committed)
+mlc4j/bin/
+mlc4j/build/

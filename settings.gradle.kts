@@ -12,6 +12,7 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "PrivateAIGallery"
+rootProject.name = "Knit"
 include(":app")
 include(":llama")
+include(":mlc4j")

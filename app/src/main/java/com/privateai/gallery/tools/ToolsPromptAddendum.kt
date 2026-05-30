@@ -93,4 +93,15 @@ DEVICE (opens the relevant app, user confirms)
   — Requires READ_CALENDAR permission.
 {"tool":"contacts_search","args":{"query":"Folk","max_results":5}}
   — Requires READ_CONTACTS permission.
+
+GMAIL (only when the user has connected Gmail in Settings)
+{"tool":"gmail.list_unread","args":{"max":10,"query":"newer_than:1d"}}
+  — query is optional Gmail-search syntax (from:boss, has:attachment, etc.)
+{"tool":"gmail.get","args":{"id":"<message id from gmail.list_unread>"}}
+{"tool":"gmail.set_priority","args":{"id":"<message id>","priority":"high"}}
+  — priority: high, low, none
+{"tool":"gmail.create_draft","args":{"to":"alice@example.com","subject":"Re: Status","body":"Hi Alice, ...","reply_to_id":"<original id>"}}
+  — reply_to_id is the id from gmail.list_unread; it threads the reply correctly
+{"tool":"gmail.send_draft","args":{"draft_id":"<from gmail.create_draft>","to":"alice@example.com","subject":"Re: Status","body":"<exact body>"}}
+  — Always pops a confirmation dialog. Only call after the user explicitly says to send.
 """
