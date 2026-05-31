@@ -74,6 +74,29 @@ fun AppScreen(viewModel: MainViewModel = hiltViewModel()) {
     // Global "send this email?" gate. Sits on top of whatever screen is showing.
     GmailSendConsentOverlay()
 
+    // Edge-swipe / predictive-back routing for our AppState state machine.
+    // Without this, the system back gesture just exits the app instead of
+    // popping back through Chatting → Tab(Home), AgentDetail → Tab(Home), etc.
+    // Enabled only when there's somewhere meaningful to go back to —
+    // at Tab(Home) / ChoosingModel / Error / Onboarding we let the system
+    // handle it (which exits the app, the expected behaviour for a root screen).
+    val canPop = when (state) {
+        is AppState.Chatting,
+        is AppState.AgentDetail,
+        is AppState.CreatingAgent -> true
+        is AppState.Tab -> (state as AppState.Tab).current != MainTab.Home
+        else -> false
+    }
+    androidx.activity.compose.BackHandler(enabled = canPop) {
+        when (val s = state) {
+            is AppState.Chatting -> viewModel.backToAgents()
+            is AppState.AgentDetail -> viewModel.backFromAgentDetail()
+            is AppState.CreatingAgent -> viewModel.cancelCreatingAgent()
+            is AppState.Tab -> if (s.current != MainTab.Home) viewModel.selectTab(MainTab.Home)
+            else -> Unit
+        }
+    }
+
     when (val s = state) {
         is AppState.CheckingModel -> Centered { LoadingBlock("Checking your model") }
         is AppState.LoadingModel -> Centered { LoadingBlock("Warming up the model") }
@@ -800,19 +823,7 @@ private fun ChatRow(
             modifier = Modifier.padding(14.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(KnitTheme.colors.plum50),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    agent.icon,
-                    style = KnitTheme.typography.h3,
-                    color = KnitTheme.colors.plum900,
-                )
-            }
+            AgentIcon(agentId = agent.agentId, emoji = agent.icon, boxSize = 36.dp, iconSize = 20.dp)
             Spacer(Modifier.width(12.dp))
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -968,15 +979,13 @@ private fun AgentCard(
             modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 14.dp, bottom = 14.dp).fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(
-                modifier = Modifier
-                    .size(44.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(KnitTheme.colors.plum50),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(agent.icon, style = KnitTheme.typography.h2, color = KnitTheme.colors.plum900)
-            }
+            AgentIcon(
+                agentId = agent.agentId,
+                emoji = agent.icon,
+                boxSize = 44.dp,
+                iconSize = 24.dp,
+                textStyle = KnitTheme.typography.h2,
+            )
             Spacer(Modifier.width(14.dp))
             Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -1082,15 +1091,13 @@ private fun ChattingScreen(
                     Text("←", style = KnitTheme.typography.h2, color = KnitTheme.colors.brandPrimary)
                 }
                 // Agent avatar
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(KnitTheme.colors.plum50),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(agent.icon, style = KnitTheme.typography.body, color = KnitTheme.colors.plum900)
-                }
+                AgentIcon(
+                    agentId = agent.agentId,
+                    emoji = agent.icon,
+                    boxSize = 32.dp,
+                    iconSize = 18.dp,
+                    textStyle = KnitTheme.typography.body,
+                )
                 Spacer(Modifier.width(8.dp))
                 // Headline (long-press to rename)
                 ChatHeadlineBlock(
@@ -1937,15 +1944,14 @@ private fun AgentDetailScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(72.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(KnitTheme.colors.surfaceWhite),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text(agent.icon, style = KnitTheme.typography.h1.copy(fontSize = 36.sp))
-                        }
+                        AgentIcon(
+                            agentId = agent.agentId,
+                            emoji = agent.icon,
+                            boxSize = 72.dp,
+                            iconSize = 36.dp,
+                            background = KnitTheme.colors.surfaceWhite,
+                            textStyle = KnitTheme.typography.h1.copy(fontSize = 36.sp),
+                        )
                         Text(agent.name, style = KnitTheme.typography.h1, color = KnitTheme.colors.plum900)
                         if (agent.description.isNotBlank()) {
                             Text(

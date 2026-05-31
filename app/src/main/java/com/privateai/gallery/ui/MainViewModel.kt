@@ -284,6 +284,12 @@ class MainViewModel @Inject constructor(
         _state.value = AppState.CreatingAgent(editing = agent)
     }
 
+    /** Back-press / cancel from the agent creation form — discard any
+     *  in-progress draft and return to Home. */
+    fun cancelCreatingAgent() {
+        _state.value = AppState.Tab(MainTab.Home)
+    }
+
     /**
      * Persists a new or edited agent and its optional knowledge text.
      * Knowledge is written to `files/agent_kb/<agentId>.txt` so
