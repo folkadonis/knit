@@ -112,6 +112,9 @@ class RealToolRegistry @Inject constructor(
         fileEditTool(context),
         fileSearchTool(context),
         fileDownloadTool(context),
+        // Generate-and-save: surfaces a real file in the phone's Downloads folder
+        fileSaveTextTool(context),
+        fileSavePdfTool(context),
         // Places & directions
         placesSearchTool(context),
         mapsDirectionsTool(context),

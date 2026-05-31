@@ -72,6 +72,12 @@ FILES (Knit's private storage)
 {"tool":"file_download","args":{"url":"https://example.com/data.txt","filename":"data.txt"}}
 {"tool":"file_delete","args":{"filename":"notes.txt"}}
 
+GENERATE FILES TO USER DOWNLOADS (visible in their phone's file manager)
+{"tool":"file.save_text","args":{"filename":"meeting-notes.txt","content":"<the full text>"}}
+  — Drops a .txt under Downloads/Knit/. Tell the user the path so they can open it.
+{"tool":"file.save_pdf","args":{"filename":"report.pdf","title":"<title shown bold on page 1>","body":"<plain text body — line breaks preserved, long lines auto-wrap, content paginates>"}}
+  — Drops a PDF under Downloads/Knit/. Use this when the user wants a sharable document, not a chat reply.
+
 DATA
 {"tool":"csv_query","args":{"csv":"name,age\nAlice,30","filter_col":"age","filter_val":"30","limit":20}}
 {"tool":"json_query","args":{"json":"{\"name\":\"Folk\"}","path":"name"}}
