@@ -44,6 +44,9 @@ class LiteRtLmBackend @Inject constructor(
     // system prompt (e.g. tool addendum added on agent switch), recreate the
     // Conversation so the new instructions actually reach the model.
     private var cachedSystemPrompt: String = ""
+    // Stored so generate() can guard against prompts that would overflow the
+    // KV cache and trigger a native crash inside LiteRT-LM.
+    private var maxContextTokens: Int = 4096
 
     override suspend fun load(modelPath: String, contextLength: Int) {
         withContext(Dispatchers.IO) {
@@ -55,6 +58,7 @@ class LiteRtLmBackend @Inject constructor(
                 ?: tryInit(modelPath, contextLength, Backend.CPU(), "CPU")
                 ?: throw IllegalStateException("LiteRT-LM: both GPU and CPU init failed")
             engine = e
+            maxContextTokens = contextLength.coerceAtLeast(1024)
             // Conversation is created lazily in generate() once we know the
             // system prompt — it can't be changed after creation, so building
             // it with an empty system would lose tool definitions.
@@ -98,6 +102,27 @@ class LiteRtLmBackend @Inject constructor(
         }
         val system = extractSystem(prompt)
         val userText = extractLastUserTurn(prompt)
+
+        // Guard: LiteRT-LM hard-crashes natively (SIGSEGV) when prefill
+        // overflows the KV cache. Rough char→token estimate (4 chars/token)
+        // catches the obvious wins like "agent system prompt is bigger than
+        // the model's whole context window". We reserve 25% of the window
+        // for the assistant's reply.
+        val estTokens = (system.length + userText.length) / 4
+        val budget = (maxContextTokens * 0.75).toInt()
+        if (estTokens > budget) {
+            val msg = "This model's context window (${maxContextTokens} tokens) is too small for this agent." +
+                " The agent's instructions alone need roughly ${estTokens} tokens." +
+                " Try a larger-context model — Phi-4 Mini 4K ctx, Qwen2.5 1.5B 4K ctx, or any of the GGUF models (32K+ context)."
+            trySend(msg)
+            close()
+            return@callbackFlow
+        }
+
+        // Re-create the Conversation when the system prompt changes (typically
+        // happens once per agent switch). The first call after load() always
+        // recreates because cachedSystemPrompt starts empty and conversation
+        // is null.
 
         // Re-create the Conversation when the system prompt changes (typically
         // happens once per agent switch). The first call after load() always
