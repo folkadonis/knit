@@ -1064,7 +1064,14 @@ private fun ChattingScreen(
         val resolved = if (sessionId.isEmpty()) {
             mainViewModel.resumeSessionId(agent.agentId, context)
         } else sessionId
-        chatViewModel.setAgent(agent.agentId, agent.systemPrompt, agent.usesTools, context, resolved)
+        chatViewModel.setAgent(
+            agentId = agent.agentId,
+            systemPrompt = agent.systemPrompt,
+            usesTools = agent.usesTools,
+            skipGlobalToolAddendum = agent.skipGlobalToolAddendum,
+            context = context,
+            sessionId = resolved,
+        )
     }
     var renaming by remember { mutableStateOf(false) }
     var menuExpanded by remember { mutableStateOf(false) }

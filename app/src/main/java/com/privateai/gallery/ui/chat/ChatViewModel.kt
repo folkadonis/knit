@@ -68,6 +68,8 @@ class ChatViewModel @Inject constructor(
     private var current: SessionKey? = null
     private var currentSystemPrompt: String = "You are a helpful assistant."
     private var currentUsesTools: Boolean = false
+    /** Mirrors AgentSpec.skipGlobalToolAddendum for the currently-active session. */
+    private var currentSkipGlobalToolAddendum: Boolean = false
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -95,6 +97,7 @@ class ChatViewModel @Inject constructor(
         agentId: String,
         systemPrompt: String,
         usesTools: Boolean = false,
+        skipGlobalToolAddendum: Boolean = false,
         context: String = "",
         sessionId: String = "",
     ) {
@@ -110,6 +113,7 @@ class ChatViewModel @Inject constructor(
         current = key
         currentSystemPrompt = systemPrompt
         currentUsesTools = usesTools
+        currentSkipGlobalToolAddendum = skipGlobalToolAddendum
 
         // Clear UI synchronously before any I/O so old messages never flash.
         _uiState.value = ChatUiState(messages = emptyList(), title = titles[key])
@@ -190,7 +194,7 @@ class ChatViewModel @Inject constructor(
         // user flipped Cloud tools off in Settings, in-chat toggles are inert
         // (the tool itself will also return the disabled error).
         val webOn = webSearchPerSession[key] == true && cloud.enabled.value
-        val toolsAddendum = if (currentUsesTools) ON_DEVICE_TOOLS_ADDENDUM else ""
+        val toolsAddendum = if (currentUsesTools && !currentSkipGlobalToolAddendum) ON_DEVICE_TOOLS_ADDENDUM else ""
         val baseSystemPrompt = when {
             webOn -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum + WEB_SEARCH_PROMPT_ADDENDUM
             else -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum
@@ -277,7 +281,7 @@ class ChatViewModel @Inject constructor(
         val userText = history[lastUserIdx].content
 
         val webOn = webSearchPerSession[key] == true && cloud.enabled.value
-        val toolsAddendum = if (currentUsesTools) ON_DEVICE_TOOLS_ADDENDUM else ""
+        val toolsAddendum = if (currentUsesTools && !currentSkipGlobalToolAddendum) ON_DEVICE_TOOLS_ADDENDUM else ""
         val baseSystemPrompt = when {
             webOn -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum + WEB_SEARCH_PROMPT_ADDENDUM
             else -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum

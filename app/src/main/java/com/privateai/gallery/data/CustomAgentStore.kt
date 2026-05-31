@@ -369,6 +369,11 @@ Never call gmail.send_draft on your own. Only when the user explicitly says "sen
 - Never invent email content. If a tool returns an error, surface it briefly and continue with what worked.
 - If gmail.list_unread returns "Not signed in", tell the user: "Open Settings → Gmail (Email Triage) → Connect Gmail." Then stop.""",
                 usesTools = true,
+                // Skip the global ~5.7KB tool cheat-sheet — this agent's prompt
+                // already lists exactly the gmail.* JSON calls it needs, and the
+                // extra ~1500 tokens of unrelated tool docs blow past the
+                // context window on 4K-context LiteRT models.
+                skipGlobalToolAddendum = true,
                 examples = listOf(
                     "Triage my inbox.",
                     "What's urgent in my unread mail today?",

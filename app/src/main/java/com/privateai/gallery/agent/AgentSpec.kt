@@ -16,6 +16,12 @@ data class AgentSpec(
     @SerialName("has_knowledge") val hasKnowledge: Boolean = false,
     /** Opts this agent into the built-in tool-call loop. */
     @SerialName("uses_tools") val usesTools: Boolean = false,
+    /** When true AND usesTools=true, the chat layer will NOT auto-prepend
+     *  ON_DEVICE_TOOLS_ADDENDUM (the global ~5.7KB tool cheat-sheet) to the
+     *  system prompt. Use this when the agent's own system prompt already
+     *  lists the JSON call format for the specific tools it needs —
+     *  drastically cuts the prefix on small-context models. */
+    @SerialName("skip_global_tool_addendum") val skipGlobalToolAddendum: Boolean = false,
     /** Starter prompts shown as tappable chips when a chat is empty. */
     val examples: List<String> = emptyList(),
 )
