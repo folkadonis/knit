@@ -24,3 +24,5 @@ preview.html
 # mlc4j stub module build outputs (src/ is committed)
 mlc4j/bin/
 mlc4j/build/
+
+.vercel

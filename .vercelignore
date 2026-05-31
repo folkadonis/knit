@@ -1,0 +1,26 @@
+# Don't ship the entire Android project — only what docs/index.html needs.
+app/
+llama/
+mlc4j/
+gradle/
+.gradle/
+.kotlin/
+.vscode/
+.idea/
+build/
+*.gradle.kts
+*.gradle
+gradle.properties
+gradlew
+gradlew.bat
+local.properties
+settings.gradle.kts
+LICENSE
+README.md
+agent_platform_spec.txt
+build_log.txt
+preview.html
+hs_err_pid*.log
+replay_pid*.log
+*.png
+*.task
