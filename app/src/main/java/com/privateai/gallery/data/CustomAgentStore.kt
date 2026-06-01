@@ -42,13 +42,29 @@ class CustomAgentStore @Inject constructor(
         }
         val saved = runCatching { json.decodeFromString<List<AgentSpec>>(raw) }
             .getOrDefault(emptyList())
-        // Merge: add any seed agents that don't exist yet (new agents added in
-        // an update are appended to the end of the user's list).
-        val existingIds = saved.map { it.agentId }.toSet()
+
+        // Always refresh the DEFAULT_AGENT_IDS specs from the latest SEED_AGENTS.
+        // These are non-deletable core capabilities (Quick Chat / Email Triage /
+        // Doc Q&A); their behaviour ships with the app and shouldn't drift on
+        // a user-by-user basis. Any local edits to these get overwritten on
+        // launch — that's the trade-off for being able to fix bugs in the
+        // default prompts (e.g. skipGlobalToolAddendum on Email Triage).
+        val freshDefaults = SEED_AGENTS.filter { it.agentId in DEFAULT_AGENT_IDS }
+            .associateBy { it.agentId }
+        val refreshed = saved.map { existing ->
+            freshDefaults[existing.agentId] ?: existing
+        }
+
+        // Then merge any brand-new seed agents that don't exist yet (e.g. a
+        // new starter agent added in a future release).
+        val existingIds = refreshed.map { it.agentId }.toSet()
         val newSeeds = SEED_AGENTS.filterNot { it.agentId in existingIds }
-        if (newSeeds.isEmpty()) return saved
-        val merged = saved + newSeeds
-        prefs.edit().putString(KEY, json.encodeToString(merged)).apply()
+        val merged = if (newSeeds.isEmpty()) refreshed else refreshed + newSeeds
+
+        // Only re-persist when something actually changed (avoid pointless write).
+        if (merged != saved) {
+            prefs.edit().putString(KEY, json.encodeToString(merged)).apply()
+        }
         return merged
     }
 
