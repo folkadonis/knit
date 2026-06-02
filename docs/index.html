@@ -524,6 +524,7 @@
       <a href="#usp">Why Knit</a>
       <a href="#agents">Agents</a>
       <a href="#models">Models</a>
+      <a href="#voice">Voice</a>
       <a href="#architecture">How it works</a>
       <a href="#usecases">Use cases</a>
       <a href="#setup">Setup</a>
@@ -549,14 +550,15 @@
   <p class="hero-tagline">Local AI. Woven in.</p>
   <p class="hero-summary">
     A pocket-sized AI gallery for Android. Run modern open-weight models <strong>entirely on your phone</strong>,
-    triage your inbox via tool-using agents, and ask grounded questions of your own documents — all without a single byte of conversation
-    leaving the device.
+    triage your inbox via tool-using agents, talk to it hands-free, and ask grounded questions of your own
+    documents — all without a single byte of conversation leaving the device.
   </p>
   <div class="hero-badges">
-    <span class="badge badge-primary">🔒 100% on-device inference</span>
+    <span class="badge badge-primary">🔒 100% on-device</span>
     <span class="badge badge-accent">⚡ GPU-accelerated</span>
     <span class="badge">📦 16 bundled models</span>
     <span class="badge">🛠️ ~50 agent tools</span>
+    <span class="badge">🎧 offline voice (STT + TTS)</span>
     <span class="badge">📄 RAG document Q&A</span>
   </div>
   <div class="hero-cta">
@@ -579,10 +581,12 @@
     <div>
       <h3>What it does</h3>
       <ul>
-        <li><strong>Runs 16 bundled models</strong> across two backends (GGUF on llama.cpp, .task on LiteRT-LM)</li>
+        <li><strong>Runs 16 bundled models</strong> across two backends (GGUF on llama.cpp, .task on LiteRT-LM) — plus sideload your own <code>.gguf</code></li>
         <li><strong>Hosts agents</strong> with system prompts, optional knowledge files, and tool calling</li>
         <li><strong>Reads your Gmail</strong> via OAuth — labels priorities, drafts replies, asks before sending</li>
+        <li><strong>Talks &amp; listens offline</strong> — Whisper speech-to-text, VITS text-to-speech, and a hands-free voice-assistant loop, all on-device</li>
         <li><strong>Answers questions from your documents</strong> via BM25 + TF-IDF hybrid retrieval</li>
+        <li><strong>Generates files</strong> — agents can write a <code>.txt</code> or render a <code>.pdf</code> straight to your Downloads</li>
         <li><strong>Provides ~50 tools</strong> agents can call: web fetch, weather, news, calendar, calculator, units, files, memory, finance, translation, OCR</li>
       </ul>
     </div>
@@ -603,16 +607,16 @@
 <section id="usp" class="page">
   <div class="usp">
     <span class="section-eyebrow">Why Knit</span>
-    <h2>Five things no other on-device app does together</h2>
+    <h2>Six things no other on-device app does together</h2>
     <p style="color: var(--peach-200); max-width: 640px; margin: 0 0 8px;">
-      Plenty of apps wrap a single local model. Knit is unique because it stitches together model variety,
-      agent orchestration, encrypted storage, and real productivity workflows in one package.
+      Plenty of apps wrap a single local model. Knit is its own on-device AI platform — model variety, agent
+      orchestration, offline voice, encrypted storage, and real productivity workflows in one package.
     </p>
     <div class="usp-grid">
       <div class="usp-item">
         <span class="usp-item-num">1</span>
         <h4>Truly on-device</h4>
-        <p>Inference runs locally. Chats are stored in an SQLCipher-encrypted DB, documents in EncryptedFile, OAuth tokens in EncryptedSharedPreferences — all keys bound to the Android Keystore.</p>
+        <p>Inference, speech-to-text, and text-to-speech all run locally. Chats sit in an SQLCipher-encrypted DB, documents in EncryptedFile, OAuth tokens in EncryptedSharedPreferences — keys bound to the Android Keystore.</p>
       </div>
       <div class="usp-item">
         <span class="usp-item-num">2</span>
@@ -626,11 +630,16 @@
       </div>
       <div class="usp-item">
         <span class="usp-item-num">4</span>
+        <h4>Fully offline voice</h4>
+        <p>Whisper STT + VITS TTS + Silero VAD via sherpa-onnx — press-to-talk dictation, spoken replies, and a hands-free listen→answer→speak loop. Audio never leaves the device, unlike the system voice keyboard.</p>
+      </div>
+      <div class="usp-item">
+        <span class="usp-item-num">5</span>
         <h4>Bring your own Gmail OAuth</h4>
         <p>No developer Client ID baked into the APK. Each user supplies their own Google Cloud OAuth client — quota, billing, audit logs stay yours. Settings UI walks you through Cloud Console.</p>
       </div>
       <div class="usp-item">
-        <span class="usp-item-num">5</span>
+        <span class="usp-item-num">6</span>
         <h4>Document Q&A grounded in source</h4>
         <p>Upload a PDF / image / text. BM25 + TF-IDF hybrid retrieval surfaces the relevant chunks. The Doc Q&A agent's prompt forbids falling back to world knowledge — answers are quotable.</p>
       </div>
@@ -641,9 +650,9 @@
 <!-- ─────────────────────── AGENTS ─────────────────────── -->
 <section id="agents" class="page">
   <span class="section-eyebrow">Agents</span>
-  <h2>Three defaults, nine starters, infinite custom</h2>
+  <h2>Three defaults, ten starters, infinite custom</h2>
   <p class="section-intro">
-    Three agents ship as defaults and can't be deleted. Nine more come pre-seeded as deletable starters.
+    Three agents ship as defaults and can't be deleted. Ten more come pre-seeded as deletable starters.
     Tap <strong>+ New agent</strong> in Home to write your own — system prompt, optional knowledge file,
     optional tool access — and it shows up in the picker.
   </p>
@@ -672,6 +681,7 @@
 
   <h3>Pre-seeded, removable</h3>
   <div class="grid">
+    <div class="card"><span class="card-icon">☀️</span><h4>Daily Briefing</h4><p>Chains calendar + unread Gmail + weather + news into one morning summary.</p></div>
     <div class="card"><span class="card-icon">🔍</span><h4>Deep Researcher</h4><p>Structured analysis with confidence labels.</p></div>
     <div class="card"><span class="card-icon">⚙️</span><h4>Senior Engineer</h4><p>Code review, architecture decisions, debugging.</p></div>
     <div class="card"><span class="card-icon">✍️</span><h4>Writing Editor</h4><p>Sharp edits, tone fixing, headline brainstorms.</p></div>
@@ -729,8 +739,40 @@
   </div>
 
   <div class="callout">
-    <strong>Sideloading:</strong> You can also add your own <code>.gguf</code> files via the Settings →
-    Documents picker. The model picker auto-detects them and routes through llama.cpp.
+    <strong>Sideloading:</strong> In the model picker, scroll to <strong>From your device → Choose a .gguf
+    file</strong>. Knit copies it into private storage and runs it on llama.cpp — chat family auto-detected
+    from the filename.
+  </div>
+</section>
+
+<!-- ─────────────────────── VOICE ─────────────────────── -->
+<section id="voice" class="page">
+  <span class="section-eyebrow">Voice</span>
+  <h2>A voice assistant that never phones home</h2>
+  <p class="section-intro">
+    Three offline voice capabilities built on sherpa-onnx (Apache-2.0), wired as Knit's own backends — the
+    same way llama.cpp and LiteRT-LM are. Audio is captured, transcribed, and synthesised entirely on the
+    phone. Models download once from Settings → Voice.
+  </p>
+  <div class="grid">
+    <div class="card">
+      <span class="card-icon">🎙</span>
+      <h4>Speech-to-text</h4>
+      <p>Tap the mic in any chat → speak → Whisper-tiny transcribes locally → text drops in the input box. Replaces the system voice keyboard, which streams your audio to Google. ~101 MB model.</p>
+      <span class="card-cta">Whisper · sherpa-onnx</span>
+    </div>
+    <div class="card">
+      <span class="card-icon">🔊</span>
+      <h4>Text-to-speech</h4>
+      <p>Flip "Speak agent replies" and every answer is read aloud by an on-device VITS voice. Code blocks, HTML, and tool JSON are stripped before speaking. ~40 MB voice.</p>
+      <span class="card-cta">VITS-LJSpeech · sherpa-onnx</span>
+    </div>
+    <div class="card">
+      <span class="card-icon">🎧</span>
+      <h4>Hands-free voice mode</h4>
+      <p>Tap 🎧 for a full-screen loop: Silero VAD detects when you stop talking → Whisper → your agent answers (full tool loop) → VITS speaks → back to listening. The mic pauses while it thinks so it never hears itself.</p>
+      <span class="card-cta">VAD → STT → agent → TTS</span>
+    </div>
   </div>
 </section>
 
@@ -769,11 +811,18 @@
 <span class="layer-label">└─────────┬────────────────────────────────────────────────┘</span>
           │
 <span class="layer-label">┌─────────▼────────────────────────────────────────────────┐</span>
+<span class="layer-label">│</span>  Voice layer (sherpa-onnx backends)                      <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">VoiceTranscriber</span> (Whisper STT)                        <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">VoiceSynthesizer</span> (VITS TTS) · <span class="accent">AudioRecorder</span>          <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">VoiceAssistant</span> (Silero VAD hands-free loop)           <span class="layer-label">│</span>
+<span class="layer-label">└─────────┬────────────────────────────────────────────────┘</span>
+          │
+<span class="layer-label">┌─────────▼────────────────────────────────────────────────┐</span>
 <span class="layer-label">│</span>  Data + RAG                                              <span class="layer-label">│</span>
 <span class="layer-label">│</span>    <span class="accent">SQLCipher Room</span> (chats, agents)                        <span class="layer-label">│</span>
 <span class="layer-label">│</span>    <span class="accent">EncryptedFile</span> (uploaded documents)                    <span class="layer-label">│</span>
 <span class="layer-label">│</span>    <span class="accent">HybridIndex</span> (BM25 + TF-IDF retrieval)                 <span class="layer-label">│</span>
-<span class="layer-label">│</span>    <span class="accent">EncryptedSharedPreferences</span> (Gmail tokens)             <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">EncryptedSharedPreferences</span> (Gmail + voice prefs)       <span class="layer-label">│</span>
 <span class="layer-label">└──────────────────────────────────────────────────────────┘</span>
   </div>
 
@@ -824,6 +873,12 @@
   </div>
 
   <div class="usecase">
+    <span class="persona">Driver / Hands-busy</span>
+    <h4>"Talk to it without touching the screen"</h4>
+    <p>Tap 🎧 once, then just speak. Silero VAD knows when you've finished, Whisper transcribes, your agent answers, and a VITS voice reads the reply back — all offline, looping until you exit. No audio ever leaves the phone, unlike the system voice keyboard.</p>
+  </div>
+
+  <div class="usecase">
     <span class="persona">Privacy-conscious individual</span>
     <h4>"Therapy-like reflection without the data trail"</h4>
     <p>Quick Chat or custom-built journaling agent. Conversations sit in an SQLCipher-encrypted DB whose key never leaves the Android Keystore. Even a full device backup can't decrypt them without the Keystore root.</p>
@@ -858,28 +913,30 @@
       <h3>Shipping today</h3>
       <ul>
         <li>Two inference backends (llama.cpp + LiteRT-LM) with automatic dispatch</li>
-        <li>16 bundled models + GGUF sideload</li>
-        <li>3 default + 9 starter + unlimited custom agents</li>
+        <li>16 bundled models + your-own-<code>.gguf</code> sideload</li>
+        <li>3 default + 10 starter + unlimited custom agents</li>
         <li>Gmail Email Triage with user-supplied OAuth</li>
+        <li>Daily Briefing agent (calendar + Gmail + weather + news)</li>
         <li>Document Q&A (PDF / image / text → RAG)</li>
+        <li>Fully offline voice: Whisper STT, VITS TTS, hands-free VAD loop</li>
+        <li>File generation — agents write <code>.txt</code> / <code>.pdf</code> to Downloads</li>
         <li>~50 agent tools across 12 categories</li>
         <li>SQLCipher-encrypted chat history with multi-session threading</li>
-        <li>Voice input via system speech recognizer</li>
-        <li>Foreground service so models survive backgrounding</li>
-        <li>Wi-Fi-only download mode for multi-GB models</li>
+        <li>Edge-swipe / predictive back navigation</li>
+        <li>Foreground service so models survive backgrounding; Wi-Fi-only downloads</li>
       </ul>
     </div>
     <div>
       <h3>On the roadmap</h3>
       <ul>
         <li>Calendar Concierge agent (existing tools, new system prompt)</li>
-        <li>Daily Briefing (combines Gmail + calendar + weather + news)</li>
+        <li>VLM — on-device image understanding (llama.cpp mmproj)</li>
+        <li>LoRA adapter hot-loading</li>
         <li>SMS-based Money Tracker (UPI / bank parsing)</li>
         <li>Notification triage via NotificationListenerService</li>
         <li>Health Coach via Health Connect API</li>
-        <li>Bill Reminder (Gmail + SMS → Calendar auto-events)</li>
+        <li>Slack / Telegram / GitHub / Notion integration tools</li>
         <li>iOS port (Core ML + Foundation Models)</li>
-        <li>Web build (WASM via wllama)</li>
       </ul>
     </div>
   </div>
@@ -909,29 +966,39 @@
     <li><strong>Tap an agent</strong> — Quick Chat is the simplest to start with.</li>
   </ol>
 
+  <h3>Enable voice (optional, one-time)</h3>
+  <ol class="step-list">
+    <li>Settings → <strong>Voice (on-device)</strong>.</li>
+    <li><strong>Download STT model</strong> (~101 MB) for the mic 🎙, and/or <strong>Download TTS voice</strong> (~40 MB) for spoken replies. Use Wi-Fi.</li>
+    <li>Tap <strong>Test voice</strong> to hear it, flip <strong>Speak agent replies</strong> on, and use 🎧 in any chat for hands-free mode (downloads the ~2 MB VAD model on first run).</li>
+  </ol>
+
   <h3>Enable Email Triage (one-time, ~5 min)</h3>
   <p>Knit doesn't ship a developer OAuth Client ID. You make your own in Google Cloud — quota and tokens stay yours.</p>
   <ol class="step-list">
     <li>
       Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">console.cloud.google.com → APIs & Services → Credentials</a>.
-      Create credentials → OAuth client ID → Application type <strong>Web application</strong>.
-    </li>
-    <li>
-      Add this exact redirect URI under <strong>Authorized redirect URIs</strong>:
-      <code style="display:block; padding:10px 14px; margin-top:8px; background: var(--linen);">com.privateai.gallery.knit:/oauth2redirect</code>
+      Create credentials → OAuth client ID → Application type <strong>Android</strong> (or Desktop). Google
+      accepts the app's reversed-client-ID redirect automatically for these types — there's no redirect URI
+      to paste.
     </li>
     <li>
       In <strong>APIs & Services → Library</strong>, enable the <strong>Gmail API</strong>.
     </li>
     <li>
-      In <strong>OAuth consent screen</strong>, add the three Gmail scopes:
-      <code>gmail.readonly</code>, <code>gmail.modify</code>, <code>gmail.send</code>.
-      Add your Gmail address as a Test user.
+      In <strong>OAuth consent screen</strong>, add the three Gmail scopes
+      (<code>gmail.readonly</code>, <code>gmail.modify</code>, <code>gmail.send</code>) and add your Gmail
+      address as a <strong>Test user</strong>.
     </li>
     <li>
-      Copy the new Client ID. Open Knit → Settings → <strong>Gmail (Email Triage)</strong> → paste it → Save → Connect Gmail.
+      Copy the full Client ID (the whole <code>…apps.googleusercontent.com</code> string). Open Knit →
+      Settings → <strong>Gmail (Email Triage)</strong> → paste it → Save → Connect Gmail.
     </li>
   </ol>
+  <div class="callout">
+    <strong>Note:</strong> this build's redirect scheme is fixed to one Google project. Using a different
+    project means rebuilding with that project's reversed-client-ID scheme.
+  </div>
 
   <h3>Build from source</h3>
   <p>If you'd rather build the APK yourself, the toolchain is pinned:</p>
@@ -977,8 +1044,13 @@ cd knit
     </div>
     <div class="card">
       <span class="card-icon">🎙️</span>
-      <h4>Voice input</h4>
-      <p>Uses the system speech recognizer. On most Android phones this ships audio to Google's cloud — for full privacy, install on-device speech in system Voice settings.</p>
+      <h4>Voice (STT + TTS)</h4>
+      <p>Whisper transcription and VITS synthesis run on-device via sherpa-onnx. Your microphone audio is never uploaded — a deliberate departure from the system voice keyboard, which streams to Google.</p>
+    </div>
+    <div class="card">
+      <span class="card-icon">📥</span>
+      <h4>Generated files</h4>
+      <p>Agent-written <code>.txt</code> / <code>.pdf</code> land in your <code>Downloads/Knit/</code> folder via MediaStore. Created locally from the model's output — nothing is uploaded to make them.</p>
     </div>
   </div>
 </section>
@@ -1015,7 +1087,8 @@ cd knit
         <tr><td>DI</td><td>Hilt 2.58</td></tr>
         <tr><td>Persistence</td><td>Room 2.7 (SQLCipher) + EncryptedSharedPreferences</td></tr>
         <tr><td>LLM inference</td><td>llama.cpp (vendored, KleidiAI on) · LiteRT-LM 0.11.0</td></tr>
-        <tr><td>OAuth</td><td>AppAuth 0.11.1 (PKCE, Web client flow)</td></tr>
+        <tr><td>Voice (STT/TTS/VAD)</td><td>sherpa-onnx 1.13.1 — Whisper · VITS · Silero (ONNX Runtime)</td></tr>
+        <tr><td>OAuth</td><td>AppAuth 0.11.1 (PKCE, reversed-client-ID redirect)</td></tr>
         <tr><td>RAG</td><td>BM25 + TF-IDF hybrid retriever (hand-rolled)</td></tr>
         <tr><td>PDF parsing</td><td>PDFBox-Android 2.0.27.0</td></tr>
         <tr><td>OCR</td><td>Google ML Kit Text Recognition</td></tr>
@@ -1030,7 +1103,7 @@ cd knit
     App code: <strong>Apache 2.0</strong>. Models each carry their own license — Apache 2.0 (Qwen, SmolLM,
     TinyLlama), MIT (Phi-4, DeepSeek-R1 distill), Gemma terms (Gemma 2/3), Llama 3 Community (Llama 3.2),
     CC-BY-NC-4.0 (xLAM-2 — non-commercial only). LiteRT-LM: Apache 2.0 (Google). llama.cpp: MIT (Georgi
-    Gerganov). AppAuth: Apache 2.0.
+    Gerganov). sherpa-onnx: Apache 2.0 (k2-fsa). AppAuth: Apache 2.0.
   </p>
 </section>
 
@@ -1062,6 +1135,7 @@ cd knit
       <a href="#usp">Why Knit</a>
       <a href="#agents">Agents</a>
       <a href="#models">Models</a>
+      <a href="#voice">Voice</a>
       <a href="#usecases">Use cases</a>
     </div>
     <div>
