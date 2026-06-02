@@ -55,12 +55,32 @@ class GmailConfig @Inject constructor(
 
     fun hasClientId(): Boolean = _clientId.value.isNotEmpty()
 
+    /**
+     * The OAuth redirect URI, DERIVED from the current client ID.
+     *
+     * Google installed/desktop OAuth clients accept exactly one custom-scheme
+     * redirect: the "reversed client ID". For client ID
+     *   123-abc.apps.googleusercontent.com
+     * the redirect is
+     *   com.googleusercontent.apps.123-abc:/oauth2redirect
+     *
+     * Deriving it means the redirect always matches the entered client, so we
+     * never hit redirect_uri_mismatch. The catch: the manifest intent-filter
+     * scheme is static (set in build.gradle.kts → appAuthRedirectScheme), so
+     * the OS only routes the post-consent intent back to us when the entered
+     * client's reversed scheme equals the baked manifest scheme. Switching to
+     * a different Google project therefore needs a one-line manifest change +
+     * rebuild. Within one project, key rotation just works.
+     */
+    fun redirectUri(): String = "${reversedScheme(_clientId.value)}:/oauth2redirect"
+
     companion object {
-        // Fixed app-defined redirect URI. The user must register exactly this
-        // string in their Google Cloud OAuth client (type "Web application")
-        // under Authorized redirect URIs.
-        const val REDIRECT_URI = "com.privateai.gallery.knit:/oauth2redirect"
-        const val REDIRECT_SCHEME = "com.privateai.gallery.knit"
+        /** Strips the .apps.googleusercontent.com suffix and reverses to the
+         *  com.googleusercontent.apps.<id> scheme Google expects. */
+        fun reversedScheme(clientId: String): String {
+            val bare = clientId.trim().removeSuffix(".apps.googleusercontent.com")
+            return "com.googleusercontent.apps.$bare"
+        }
 
         const val AUTH_ENDPOINT = "https://accounts.google.com/o/oauth2/v2/auth"
         const val TOKEN_ENDPOINT = "https://oauth2.googleapis.com/token"

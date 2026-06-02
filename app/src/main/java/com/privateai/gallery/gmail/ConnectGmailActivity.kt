@@ -81,7 +81,7 @@ class ConnectGmailActivity : ComponentActivity() {
                 serviceConfig,
                 clientId,
                 ResponseTypeValues.CODE,
-                Uri.parse(GmailConfig.REDIRECT_URI),
+                Uri.parse(config.redirectUri()),
             )
                 .setScopes(GmailConfig.SCOPES)
                 // `prompt` is a reserved OAuth parameter in AppAuth — it has its

@@ -1784,11 +1784,11 @@ private fun GmailConnectSection() {
         Text(
             "Setup (one time):\n" +
                 "1. console.cloud.google.com → APIs & Services → Credentials\n" +
-                "2. Create credentials → OAuth client ID → Application type: Web application\n" +
-                "3. Authorized redirect URIs → add: com.privateai.gallery.knit:/oauth2redirect\n" +
-                "4. APIs & Services → Library → enable Gmail API\n" +
-                "5. OAuth consent screen → add scopes: gmail.readonly, gmail.modify, gmail.send → add yourself as Test user\n" +
-                "6. Paste the Client ID above → Save → Connect",
+                "2. Create credentials → OAuth client ID → Application type: Android (or Desktop)\n" +
+                "3. APIs & Services → Library → enable Gmail API\n" +
+                "4. OAuth consent screen → add scopes: gmail.readonly, gmail.modify, gmail.send → add yourself as Test user\n" +
+                "5. Paste the Client ID above → Save → Connect.\n" +
+                "Note: this build's redirect is fixed to one Google project. To use a different project, the app's redirect scheme must be rebuilt to match — contact the developer.",
             style = KnitTheme.typography.caption,
             color = KnitTheme.colors.smoke,
         )

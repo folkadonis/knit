@@ -18,12 +18,17 @@ android {
         versionName = "0.1.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk { abiFilters += listOf("arm64-v8a") }
-        // AppAuth needs the OAuth redirect scheme baked into the manifest so the
-        // OS routes the post-consent intent back to our process. This is a
-        // fixed app-defined scheme — the user pastes their own OAuth Client ID
-        // at runtime and registers this redirect URI on their Web OAuth client.
-        // See GmailConfig.REDIRECT_URI.
-        manifestPlaceholders["appAuthRedirectScheme"] = "com.privateai.gallery.knit"
+        // AppAuth's RedirectUriReceiverActivity needs the OAuth redirect scheme
+        // baked into the manifest so the OS routes the post-consent intent back
+        // to our process. Google installed/desktop clients only accept the
+        // "reversed client ID" custom scheme, which is per-client — so this is
+        // the reversed form of the developer's current OAuth client ID.
+        // GmailConfig.redirectUri() derives the matching redirect at runtime
+        // from whatever client ID the user entered; for the redirect to route
+        // home that derived scheme must equal this baked one. Switching Google
+        // projects = update this line + rebuild.
+        manifestPlaceholders["appAuthRedirectScheme"] =
+            "com.googleusercontent.apps.975440053214-lnhlir71g0uucd707lncou5ag8h7rvjm"
     }
     buildFeatures { compose = true }
     compileOptions {
