@@ -62,7 +62,11 @@ class ChatViewModel @Inject constructor(
     private val voicePrefs: com.privateai.gallery.voice.VoicePrefs,
     private val ttsModels: com.privateai.gallery.voice.TtsModelStore,
     private val synthesizer: com.privateai.gallery.voice.VoiceSynthesizer,
+    private val voiceAssistant: com.privateai.gallery.voice.VoiceAssistant,
 ) : ViewModel() {
+
+    /** Reply text from the agent, for hands-free voice mode. */
+    suspend fun voiceReply(text: String): String = sendAndAwaitReply(text)
 
     private val histories = mutableMapOf<SessionKey, MutableList<ChatMessage>>()
     private val titles = mutableMapOf<SessionKey, String?>()
@@ -192,6 +196,24 @@ class ChatViewModel @Inject constructor(
     }
 
     fun send(text: String) {
+        if (current == null) return
+        activeJob = viewModelScope.launch { runTurn(text) }
+    }
+
+    /**
+     * Voice-mode entry point: runs a full agent turn and returns the reply
+     * text. Same pipeline as [send] (the exchange shows up in chat history +
+     * is persisted), but suspends so the VoiceAssistant can speak the result.
+     * Runs on the caller's coroutine so cancelling voice mode cancels it.
+     */
+    suspend fun sendAndAwaitReply(text: String): String {
+        val key = current ?: return ""
+        runTurn(text)
+        return histories[key]?.lastOrNull { it.role == "assistant" }?.content.orEmpty()
+    }
+
+    /** Shared turn pipeline used by both [send] and [sendAndAwaitReply]. */
+    private suspend fun runTurn(text: String) {
         val key = current ?: return
         // Per-session web toggle gates on the global Cloud tools switch. If the
         // user flipped Cloud tools off in Settings, in-chat toggles are inert
@@ -220,17 +242,15 @@ class ChatViewModel @Inject constructor(
             title = titles[key],
         )
 
-        activeJob = viewModelScope.launch {
-            store.append(
-                agentId = key.agentId,
-                contextKey = key.contextKey,
-                sessionId = key.sessionId,
-                role = "user",
-                content = text,
-                title = newTitle,
-            )
-            runAssistantTurn(key, history, baseSystemPrompt, usesTools, priorTurns, text)
-        }
+        store.append(
+            agentId = key.agentId,
+            contextKey = key.contextKey,
+            sessionId = key.sessionId,
+            role = "user",
+            content = text,
+            title = newTitle,
+        )
+        runAssistantTurn(key, history, baseSystemPrompt, usesTools, priorTurns, text)
     }
 
     /**
@@ -391,6 +411,9 @@ class ChatViewModel @Inject constructor(
      *  downloaded. Strips artifact/tool fences so we don't read code/JSON. Fire
      *  and forget on a separate coroutine so it never blocks the chat. */
     private fun maybeSpeak(content: String) {
+        // In hands-free voice mode the VoiceAssistant speaks the reply itself —
+        // skip here to avoid double audio.
+        if (voiceAssistant.phase.value != com.privateai.gallery.voice.VoiceAssistant.Phase.IDLE) return
         if (!voicePrefs.speakReplies.value || !ttsModels.isReady()) return
         val spoken = content
             .replace(Regex("```[\\s\\S]*?```"), " code block. ")

@@ -68,6 +68,7 @@ fun ChatScreen(
     val state by viewModel.uiState.collectAsState()
     val expandedArtifact by viewModel.expandedArtifact.collectAsState()
     var input by remember { mutableStateOf("") }
+    var voiceMode by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
@@ -171,6 +172,14 @@ fun ChatScreen(
                 }
             },
             onStop = { viewModel.stop() },
+            onVoiceMode = { voiceMode = true },
+        )
+    }
+
+    if (voiceMode) {
+        VoiceModeOverlay(
+            respond = { spoken -> viewModel.voiceReply(spoken) },
+            onClose = { voiceMode = false },
         )
     }
 
@@ -464,6 +473,7 @@ private fun ChatInputBar(
     generating: Boolean,
     onSend: () -> Unit,
     onStop: () -> Unit,
+    onVoiceMode: () -> Unit,
 ) {
     val context = LocalContext.current
     // On-device speech-to-text via sherpa-onnx Whisper — audio never leaves the
@@ -568,6 +578,22 @@ private fun ChatInputBar(
                         color = if (recording) KnitTheme.colors.cream else KnitTheme.colors.ink,
                     )
                 }
+            }
+        }
+        Spacer(Modifier.size(6.dp))
+        // Hands-free voice mode — full-screen listen→answer→speak loop.
+        Surface(
+            shape = CircleShape,
+            color = KnitTheme.colors.surfaceWhite,
+            border = androidx.compose.foundation.BorderStroke(1.dp, KnitTheme.colors.borderEmphasized),
+            modifier = Modifier.size(40.dp),
+        ) {
+            IconButton(
+                onClick = onVoiceMode,
+                enabled = enabled && !transcribing,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                Text("🎧", style = KnitTheme.typography.body)
             }
         }
         Spacer(Modifier.size(6.dp))
