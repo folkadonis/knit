@@ -91,6 +91,7 @@ fun AgentIcon(
  *  to its emoji — keeps the build lean and the icon set coherent. */
 private fun materialIconForAgent(agentId: String): ImageVector? = when (agentId) {
     "seed-email-triage" -> Icons.Outlined.Email
+    // seed-daily-briefing keeps its ☀️ emoji — no good core-Material match
     "seed-researcher" -> Icons.Outlined.Search
     "seed-writer" -> Icons.Outlined.Edit
     "seed-engineer" -> Icons.Outlined.Build
