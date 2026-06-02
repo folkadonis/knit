@@ -32,6 +32,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -465,31 +466,52 @@ private fun ChatInputBar(
     onStop: () -> Unit,
 ) {
     val context = LocalContext.current
-    // System speech recognition — Google's voice-input dialog handles the
-    // microphone permission itself, so the app doesn't need RECORD_AUDIO.
-    val speechLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult(),
-    ) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val heard = result.data
-                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
-                ?.firstOrNull()
-            if (!heard.isNullOrBlank()) {
-                onInputChange(if (input.isBlank()) heard else "$input $heard".trim())
-            }
+    // On-device speech-to-text via sherpa-onnx Whisper — audio never leaves the
+    // device (unlike the old system recognizer, which streamed to Google).
+    val voiceVm: VoiceInputViewModel = androidx.hilt.navigation.compose.hiltViewModel()
+    val voiceState by voiceVm.state.collectAsState()
+    val sttProgress by voiceVm.downloadProgress.collectAsState()
+    val pendingVoiceText by voiceVm.pendingText.collectAsState()
+
+    // When transcription finishes, append the text to the input field.
+    LaunchedEffect(pendingVoiceText) {
+        val heard = voiceVm.consumePending()
+        if (!heard.isNullOrBlank()) {
+            onInputChange(if (input.isBlank()) heard else "$input $heard".trim())
         }
     }
+
+    val micPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) voiceVm.startRecording { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+        else Toast.makeText(context, "Microphone permission is needed for voice input", Toast.LENGTH_LONG).show()
+    }
+
     val onMic = {
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak your message")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+        when (voiceState) {
+            VoiceInputViewModel.State.RECORDING -> voiceVm.stopRecording()
+            VoiceInputViewModel.State.TRANSCRIBING -> { /* busy — ignore taps */ }
+            VoiceInputViewModel.State.IDLE -> {
+                if (!voiceVm.isModelReady()) {
+                    Toast.makeText(
+                        context,
+                        "First enable on-device voice: Settings → Voice → Download model (~101 MB).",
+                        Toast.LENGTH_LONG,
+                    ).show()
+                } else {
+                    val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                        context, android.Manifest.permission.RECORD_AUDIO,
+                    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+                    if (granted) {
+                        voiceVm.startRecording { msg -> Toast.makeText(context, msg, Toast.LENGTH_LONG).show() }
+                    } else {
+                        micPermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                    }
+                }
+            }
         }
-        try {
-            speechLauncher.launch(intent)
-        } catch (_: ActivityNotFoundException) {
-            Toast.makeText(context, "No voice input available on this device", Toast.LENGTH_SHORT).show()
-        }
+        Unit
     }
 
     Row(
@@ -515,19 +537,37 @@ private fun ChatInputBar(
             ),
         )
         Spacer(Modifier.size(6.dp))
-        // Mic button — small outlined circle, fires the system speech dialog.
+        // On-device mic button. Idle 🎙 → tap to record (turns red ■) → tap to
+        // stop → spinner while Whisper transcribes → text drops into the field.
+        val recording = voiceState == VoiceInputViewModel.State.RECORDING
+        val transcribing = voiceState == VoiceInputViewModel.State.TRANSCRIBING
         Surface(
             shape = CircleShape,
-            color = KnitTheme.colors.surfaceWhite,
-            border = androidx.compose.foundation.BorderStroke(1.dp, KnitTheme.colors.borderEmphasized),
+            color = if (recording) KnitTheme.colors.peach700 else KnitTheme.colors.surfaceWhite,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (recording) KnitTheme.colors.peach700 else KnitTheme.colors.borderEmphasized,
+            ),
             modifier = Modifier.size(40.dp),
         ) {
             IconButton(
                 onClick = onMic,
-                enabled = enabled,
+                enabled = enabled && !transcribing,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                Text("🎙", style = KnitTheme.typography.body)
+                if (transcribing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        strokeWidth = 2.dp,
+                        color = KnitTheme.colors.plum700,
+                    )
+                } else {
+                    Text(
+                        if (recording) "■" else "🎙",
+                        style = KnitTheme.typography.body,
+                        color = if (recording) KnitTheme.colors.cream else KnitTheme.colors.ink,
+                    )
+                }
             }
         }
         Spacer(Modifier.size(6.dp))

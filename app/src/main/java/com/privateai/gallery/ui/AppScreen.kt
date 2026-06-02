@@ -1630,6 +1630,8 @@ private fun SettingsScreen(
 
         GmailConnectSection()
 
+        VoiceSection()
+
         // Agents management section
         val agentList by mainViewModel.agents.collectAsState()
         SettingsSection("Agents") {
@@ -1827,6 +1829,58 @@ private fun GmailConnectSection() {
                 enabled = hasClientId,
                 label = if (hasClientId) "Connect Gmail" else "Save a Client ID first",
             )
+        }
+    }
+}
+
+/** Voice section — download / remove the on-device Whisper STT model. */
+@Composable
+private fun VoiceSection() {
+    val vm: VoiceSettingsViewModel = hiltViewModel()
+    val ready by vm.ready.collectAsState()
+    val downloading by vm.downloading.collectAsState()
+    val progress by vm.progress.collectAsState()
+    val error by vm.error.collectAsState()
+
+    SettingsSection("Voice (on-device)") {
+        Text(
+            "Speech-to-text that runs entirely on this phone via Whisper — your audio never leaves the device, " +
+                "unlike the default Android voice keyboard. Tap the 🎙 in any chat once this is downloaded.",
+            style = KnitTheme.typography.caption,
+            color = KnitTheme.colors.smoke,
+        )
+
+        if (ready) {
+            Text(
+                "Voice model installed ✓",
+                style = KnitTheme.typography.body,
+                color = KnitTheme.colors.plum900,
+            )
+            KnitOutlinedButton(onClick = { vm.delete() }, label = "Remove voice model")
+        } else if (downloading) {
+            val p = progress
+            val pct = if (p != null && p.totalBytes > 0)
+                (p.downloadedBytes * 100 / p.totalBytes).toInt() else 0
+            LinearProgressIndicator(
+                progress = { pct / 100f },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text(
+                "Downloading Whisper model… $pct%",
+                style = KnitTheme.typography.caption,
+                color = KnitTheme.colors.smoke,
+            )
+        } else {
+            Text(
+                "Not installed — about 101 MB, one-time download.",
+                style = KnitTheme.typography.body,
+                color = KnitTheme.colors.smoke,
+            )
+            KnitOutlinedButton(onClick = { vm.download() }, label = "Download voice model (101 MB)")
+        }
+
+        error?.let {
+            Text(it, style = KnitTheme.typography.caption, color = KnitTheme.colors.danger)
         }
     }
 }
