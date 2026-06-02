@@ -59,6 +59,9 @@ class ChatViewModel @Inject constructor(
     private val loadedModel: LoadedModelState,
     private val tools: ToolRegistry,
     private val cloud: CloudToolsAccess,
+    private val voicePrefs: com.privateai.gallery.voice.VoicePrefs,
+    private val ttsModels: com.privateai.gallery.voice.TtsModelStore,
+    private val synthesizer: com.privateai.gallery.voice.VoiceSynthesizer,
 ) : ViewModel() {
 
     private val histories = mutableMapOf<SessionKey, MutableList<ChatMessage>>()
@@ -379,9 +382,38 @@ class ChatViewModel @Inject constructor(
                         tokens = final.tokens,
                     )
                 }
+                maybeSpeak(final.content)
             }
         }
     }
+
+    /** Speaks the reply aloud if "speak replies" is on and the TTS voice is
+     *  downloaded. Strips artifact/tool fences so we don't read code/JSON. Fire
+     *  and forget on a separate coroutine so it never blocks the chat. */
+    private fun maybeSpeak(content: String) {
+        if (!voicePrefs.speakReplies.value || !ttsModels.isReady()) return
+        val spoken = content
+            .replace(Regex("```[\\s\\S]*?```"), " code block. ")
+            .replace(Regex("<[^>]+>"), " ")
+            .replace(Regex("\\{\\\"tool\\\"[\\s\\S]*?\\}"), " ")
+            .trim()
+        if (spoken.isEmpty()) return
+        viewModelScope.launch {
+            try {
+                if (!synthesizer.isLoaded()) {
+                    synthesizer.load(
+                        modelPath = ttsModels.modelFile.absolutePath,
+                        lexiconPath = ttsModels.lexiconFile.absolutePath,
+                        tokensPath = ttsModels.tokensFile.absolutePath,
+                    )
+                }
+                synthesizer.speak(spoken.take(1000)) // cap so a huge reply doesn't monopolise audio
+            } catch (_: Exception) { /* speaking is best-effort */ }
+        }
+    }
+
+    /** Stops any in-progress spoken reply. */
+    fun stopSpeaking() = synthesizer.stop()
 
     private fun deriveTitle(firstMessage: String): String {
         val trimmed = firstMessage.trim().replace(Regex("\\s+"), " ")

@@ -1833,50 +1833,79 @@ private fun GmailConnectSection() {
     }
 }
 
-/** Voice section — download / remove the on-device Whisper STT model. */
+/** Voice section — download / remove the on-device STT (Whisper) and TTS
+ *  (VITS) models, both fully offline. */
 @Composable
 private fun VoiceSection() {
     val vm: VoiceSettingsViewModel = hiltViewModel()
-    val ready by vm.ready.collectAsState()
-    val downloading by vm.downloading.collectAsState()
-    val progress by vm.progress.collectAsState()
+    val sttReady by vm.sttReady.collectAsState()
+    val sttDownloading by vm.sttDownloading.collectAsState()
+    val sttProgress by vm.sttProgress.collectAsState()
+    val ttsReady by vm.ttsReady.collectAsState()
+    val ttsDownloading by vm.ttsDownloading.collectAsState()
+    val ttsProgress by vm.ttsProgress.collectAsState()
+    val speakReplies by vm.speakReplies.collectAsState()
     val error by vm.error.collectAsState()
 
     SettingsSection("Voice (on-device)") {
         Text(
-            "Speech-to-text that runs entirely on this phone via Whisper — your audio never leaves the device, " +
-                "unlike the default Android voice keyboard. Tap the 🎙 in any chat once this is downloaded.",
+            "Speech that runs entirely on this phone — audio never leaves the device, unlike the default " +
+                "Android voice keyboard.",
             style = KnitTheme.typography.caption,
             color = KnitTheme.colors.smoke,
         )
 
-        if (ready) {
-            Text(
-                "Voice model installed ✓",
-                style = KnitTheme.typography.body,
-                color = KnitTheme.colors.plum900,
-            )
-            KnitOutlinedButton(onClick = { vm.delete() }, label = "Remove voice model")
-        } else if (downloading) {
-            val p = progress
-            val pct = if (p != null && p.totalBytes > 0)
-                (p.downloadedBytes * 100 / p.totalBytes).toInt() else 0
-            LinearProgressIndicator(
-                progress = { pct / 100f },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Text(
-                "Downloading Whisper model… $pct%",
-                style = KnitTheme.typography.caption,
-                color = KnitTheme.colors.smoke,
-            )
-        } else {
-            Text(
-                "Not installed — about 101 MB, one-time download.",
-                style = KnitTheme.typography.body,
-                color = KnitTheme.colors.smoke,
-            )
-            KnitOutlinedButton(onClick = { vm.download() }, label = "Download voice model (101 MB)")
+        // ---- Speech-to-text (mic input) ----
+        Text("Speech-to-text (mic 🎙)", style = KnitTheme.typography.overline, color = KnitTheme.colors.smoke)
+        when {
+            sttReady -> {
+                Text("Installed ✓", style = KnitTheme.typography.body, color = KnitTheme.colors.plum900)
+                KnitOutlinedButton(onClick = { vm.deleteStt() }, label = "Remove STT model")
+            }
+            sttDownloading -> {
+                val p = sttProgress
+                val pct = if (p != null && p.totalBytes > 0) (p.downloadedBytes * 100 / p.totalBytes).toInt() else 0
+                LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+                Text("Downloading Whisper… $pct%", style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+            }
+            else -> {
+                KnitOutlinedButton(onClick = { vm.downloadStt() }, label = "Download STT model (101 MB)")
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
+
+        // ---- Text-to-speech (spoken replies) ----
+        Text("Text-to-speech (spoken replies)", style = KnitTheme.typography.overline, color = KnitTheme.colors.smoke)
+        when {
+            ttsReady -> {
+                Text("Installed ✓", style = KnitTheme.typography.body, color = KnitTheme.colors.plum900)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        "Speak agent replies aloud",
+                        style = KnitTheme.typography.body,
+                        color = KnitTheme.colors.ink,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Switch(checked = speakReplies, onCheckedChange = { vm.setSpeakReplies(it) })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    KnitOutlinedButton(onClick = { vm.testVoice() }, label = "Test voice")
+                    KnitOutlinedButton(onClick = { vm.deleteTts() }, label = "Remove")
+                }
+            }
+            ttsDownloading -> {
+                val p = ttsProgress
+                val pct = if (p != null && p.totalBytes > 0) (p.downloadedBytes * 100 / p.totalBytes).toInt() else 0
+                LinearProgressIndicator(progress = { pct / 100f }, modifier = Modifier.fillMaxWidth())
+                Text("Downloading voice… $pct%", style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+            }
+            else -> {
+                KnitOutlinedButton(onClick = { vm.downloadTts() }, label = "Download TTS voice (40 MB)")
+            }
         }
 
         error?.let {
