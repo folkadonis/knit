@@ -1284,6 +1284,15 @@ private fun UserDocumentBar(viewModel: UserDocumentViewModel = hiltViewModel()) 
 private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainViewModel) {
     var pendingRemoval by remember { mutableStateOf<com.privateai.gallery.model.ModelSpec?>(null) }
 
+    // GGUF files have no registered MIME type, so we open the picker on "*/*"
+    // rather than a specific filter (which would hide them). The ViewModel
+    // copies the bytes into private storage and auto-loads via llama.cpp.
+    val ggufPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent(),
+    ) { uri: android.net.Uri? ->
+        if (uri != null) viewModel.sideloadModel(uri)
+    }
+
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -1342,14 +1351,19 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text(
-                    "Need a different model?",
+                    "Upload a GGUF model",
                     style = KnitTheme.typography.body,
                     color = KnitTheme.colors.ink,
                 )
                 Text(
-                    "Models are downloaded from the mlc-ai HuggingFace org (Apache 2.0, no login required). Sideloading is not supported in this build — all models must be downloaded from the catalog above.",
+                    "Already have a .gguf file on your phone? Load it directly — it runs on the llama.cpp engine, same as the catalog GGUF models. The file is copied into Knit's private storage and never leaves your device.",
                     style = KnitTheme.typography.caption,
                     color = KnitTheme.colors.smoke,
+                )
+                Spacer(Modifier.height(4.dp))
+                KnitOutlinedButton(
+                    onClick = { ggufPicker.launch("*/*") },
+                    label = "Choose a .gguf file",
                 )
             }
         }
