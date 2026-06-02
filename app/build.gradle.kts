@@ -69,6 +69,7 @@ dependencies {
     implementation(libs.litertlm)
     implementation(libs.appauth)
     implementation(libs.androidx.browser)
+    implementation(libs.sherpa.onnx)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlin.test)

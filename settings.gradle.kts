@@ -10,6 +10,9 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // sherpa-onnx (on-device STT/TTS/VAD) publishes its prebuilt Android
+        // AAR — with bundled arm64 .so — through JitPack.
+        maven { url = uri("https://jitpack.io") }
     }
 }
 rootProject.name = "Knit"

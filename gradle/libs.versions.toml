@@ -49,6 +49,7 @@ androidx-core-splashscreen = { module = "androidx.core:core-splashscreen", versi
 mediapipe-tasks-genai = { module = "com.google.mediapipe:tasks-genai", version = "0.10.27" }
 litertlm = { module = "com.google.ai.edge.litertlm:litertlm-android", version = "0.11.0" }
 appauth = { module = "net.openid:appauth", version = "0.11.1" }
+sherpa-onnx = { module = "com.github.k2-fsa:sherpa-onnx", version = "1.13.1" }
 androidx-browser = { module = "androidx.browser:browser", version = "1.8.0" }
 
 [plugins]
