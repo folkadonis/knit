@@ -28,8 +28,11 @@ class ChatViewModelTest {
     private val fakeBackend = object : InferenceBackend {
         override suspend fun load(modelPath: String, contextLength: Int) {}
         override fun isLoaded() = true
-        override fun generate(prompt: String, maxTokens: Int, stopMarkers: List<String>): Flow<String> =
-            flowOf("Hel", "lo", "!")
+        override fun generate(
+            prompt: String,
+            params: com.privateai.gallery.inference.GenerationParams,
+            stopMarkers: List<String>,
+        ): Flow<String> = flowOf("Hel", "lo", "!")
         override suspend fun unload() {}
     }
     private val modelState = LoadedModelState()

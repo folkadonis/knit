@@ -44,6 +44,9 @@ class LiteRtLmBackend @Inject constructor(
     // system prompt (e.g. tool addendum added on agent switch), recreate the
     // Conversation so the new instructions actually reach the model.
     private var cachedSystemPrompt: String = ""
+    // The Conversation's sampler is fixed at creation, so we also recreate it
+    // when the user's sampling params change.
+    private var cachedParams: GenerationParams? = null
     // Stored so generate() can guard against prompts that would overflow the
     // KV cache and trigger a native crash inside LiteRT-LM.
     private var maxContextTokens: Int = 4096
@@ -92,7 +95,7 @@ class LiteRtLmBackend @Inject constructor(
 
     override fun generate(
         prompt: String,
-        maxTokens: Int,
+        params: GenerationParams,
         stopMarkers: List<String>,
     ): Flow<String> = callbackFlow {
         val e = engine
@@ -119,31 +122,26 @@ class LiteRtLmBackend @Inject constructor(
             return@callbackFlow
         }
 
-        // Re-create the Conversation when the system prompt changes (typically
-        // happens once per agent switch). The first call after load() always
-        // recreates because cachedSystemPrompt starts empty and conversation
-        // is null.
-
-        // Re-create the Conversation when the system prompt changes (typically
-        // happens once per agent switch). The first call after load() always
-        // recreates because cachedSystemPrompt starts empty and conversation
-        // is null.
-        val needsNew = conversation == null || system != cachedSystemPrompt
+        // Re-create the Conversation when the system prompt OR sampling params
+        // change (the sampler is fixed at creation). The first call after
+        // load() always recreates (conversation is null).
+        val needsNew = conversation == null || system != cachedSystemPrompt || params != cachedParams
         if (needsNew) {
             try { conversation?.close() } catch (_: Throwable) {}
             conversation = e.createConversation(
                 ConversationConfig(
                     samplerConfig = SamplerConfig(
-                        topK = 40,
-                        topP = 0.95,
-                        temperature = 0.8,
+                        topK = params.topK,
+                        topP = params.topP.toDouble(),
+                        temperature = params.temperature.toDouble(),
                     ),
                     systemInstruction = if (system.isNotEmpty())
                         Contents.of(listOf(Content.Text(system))) else null,
                 )
             )
             cachedSystemPrompt = system
-            Log.i(TAG, "Conversation recreated with system prompt (${system.length} chars)")
+            cachedParams = params
+            Log.i(TAG, "Conversation recreated (system ${system.length} chars, temp ${params.temperature})")
         }
         val conv = conversation!!
         val callback = object : MessageCallback {

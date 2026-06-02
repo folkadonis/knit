@@ -35,6 +35,7 @@ import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.Slider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -1626,6 +1627,8 @@ private fun SettingsScreen(
             )
         }
 
+        GenerationSection()
+
         CloudToolsSection()
 
         GmailConnectSection()
@@ -1830,6 +1833,85 @@ private fun GmailConnectSection() {
                 label = if (hasClientId) "Connect Gmail" else "Save a Client ID first",
             )
         }
+    }
+}
+
+/** Generation section — sampling knobs (temperature, top-k, top-p, max
+ *  tokens, repeat penalty) applied to the next message on both backends. */
+@Composable
+private fun GenerationSection() {
+    val vm: GenerationSettingsViewModel = hiltViewModel()
+    val p by vm.params.collectAsState()
+
+    SettingsSection("Generation") {
+        Text(
+            "How the model samples each reply. Applies to your next message — no reload needed. " +
+                "Lower temperature = focused and repeatable; higher = more creative.",
+            style = KnitTheme.typography.caption,
+            color = KnitTheme.colors.smoke,
+        )
+
+        SliderRow(
+            label = "Temperature",
+            value = p.temperature,
+            valueText = String.format(java.util.Locale.US, "%.2f", p.temperature),
+            range = com.privateai.gallery.inference.GenerationParams.TEMP_MIN..com.privateai.gallery.inference.GenerationParams.TEMP_MAX,
+            onChange = { vm.setTemperature(it) },
+        )
+        SliderRow(
+            label = "Top-K",
+            value = p.topK.toFloat(),
+            valueText = if (p.topK == 0) "off" else p.topK.toString(),
+            range = com.privateai.gallery.inference.GenerationParams.TOPK_MIN.toFloat()..com.privateai.gallery.inference.GenerationParams.TOPK_MAX.toFloat(),
+            steps = 0,
+            onChange = { vm.setTopK(it.toInt()) },
+        )
+        SliderRow(
+            label = "Top-P",
+            value = p.topP,
+            valueText = String.format(java.util.Locale.US, "%.2f", p.topP),
+            range = com.privateai.gallery.inference.GenerationParams.TOPP_MIN..com.privateai.gallery.inference.GenerationParams.TOPP_MAX,
+            onChange = { vm.setTopP(it) },
+        )
+        SliderRow(
+            label = "Max new tokens",
+            value = p.maxTokens.toFloat(),
+            valueText = p.maxTokens.toString(),
+            range = com.privateai.gallery.inference.GenerationParams.MAXTOK_MIN.toFloat()..com.privateai.gallery.inference.GenerationParams.MAXTOK_MAX.toFloat(),
+            onChange = { vm.setMaxTokens(it.toInt()) },
+        )
+        SliderRow(
+            label = "Repeat penalty",
+            value = p.repeatPenalty,
+            valueText = String.format(java.util.Locale.US, "%.2f", p.repeatPenalty),
+            range = com.privateai.gallery.inference.GenerationParams.PENALTY_MIN..com.privateai.gallery.inference.GenerationParams.PENALTY_MAX,
+            onChange = { vm.setRepeatPenalty(it) },
+        )
+
+        KnitOutlinedButton(onClick = { vm.reset() }, label = "Reset to defaults")
+    }
+}
+
+@Composable
+private fun SliderRow(
+    label: String,
+    value: Float,
+    valueText: String,
+    range: ClosedFloatingPointRange<Float>,
+    steps: Int = 0,
+    onChange: (Float) -> Unit,
+) {
+    Column {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, style = KnitTheme.typography.body, color = KnitTheme.colors.ink, modifier = Modifier.weight(1f))
+            Text(valueText, style = KnitTheme.typography.caption, color = KnitTheme.colors.peach700)
+        }
+        Slider(
+            value = value,
+            onValueChange = onChange,
+            valueRange = range,
+            steps = steps,
+        )
     }
 }
 

@@ -35,12 +35,19 @@ class LlamaCppBackend @Inject constructor() : InferenceBackend {
 
     override fun isLoaded(): Boolean = loaded
 
-    override fun generate(prompt: String, maxTokens: Int, stopMarkers: List<String>): Flow<String> {
+    override fun generate(prompt: String, params: GenerationParams, stopMarkers: List<String>): Flow<String> {
         val acc = StringBuilder()
         var emitted = 0
         var hitStop = false
-        return engine.send(prompt)
-            .take(maxTokens)
+        return engine.send(
+            message = prompt,
+            temperature = params.temperature,
+            topK = params.topK,
+            topP = params.topP,
+            repeatPenalty = params.repeatPenalty,
+            maxTokens = params.maxTokens,
+        )
+            .take(params.maxTokens)
             .transformWhile { token ->
                 acc.append(token)
                 val text = acc.toString()

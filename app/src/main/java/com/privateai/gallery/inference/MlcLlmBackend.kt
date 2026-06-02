@@ -39,7 +39,7 @@ class MlcLlmBackend @Inject constructor(
 
     override fun generate(
         prompt: String,
-        maxTokens: Int,
+        params: GenerationParams,
         stopMarkers: List<String>,
     ): Flow<String> = flow {
         val messages = listOf(

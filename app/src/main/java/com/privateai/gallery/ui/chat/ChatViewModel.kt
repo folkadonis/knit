@@ -63,6 +63,7 @@ class ChatViewModel @Inject constructor(
     private val ttsModels: com.privateai.gallery.voice.TtsModelStore,
     private val synthesizer: com.privateai.gallery.voice.VoiceSynthesizer,
     private val voiceAssistant: com.privateai.gallery.voice.VoiceAssistant,
+    private val generationSettings: com.privateai.gallery.inference.GenerationSettings,
 ) : ViewModel() {
 
     /** Reply text from the agent, for hands-free voice mode. */
@@ -458,7 +459,7 @@ class ChatViewModel @Inject constructor(
         val sb = StringBuilder()
         var suppressLive = false
         var decided = false
-        backend.generate(prompt, stopMarkers = stopMarkers).collect { token ->
+        backend.generate(prompt, generationSettings.current, stopMarkers).collect { token ->
             onToken()
             sb.append(token)
             if (!decided) {

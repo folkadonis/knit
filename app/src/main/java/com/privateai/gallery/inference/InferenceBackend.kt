@@ -12,12 +12,13 @@ interface InferenceBackend {
     /**
      * Streams generated tokens for the given fully-assembled prompt.
      * The flow ends when the model emits any of [stopMarkers] (the marker is
-     * stripped from the last emission) or when [maxTokens] is reached, or when
-     * the collecting coroutine is cancelled.
+     * stripped from the last emission), when [params].maxTokens is reached, or
+     * when the collecting coroutine is cancelled. [params] also carries the
+     * sampling knobs (temperature, top-k, top-p, repeat penalty).
      */
     fun generate(
         prompt: String,
-        maxTokens: Int = Int.MAX_VALUE,
+        params: GenerationParams = GenerationParams.DEFAULT,
         stopMarkers: List<String> = emptyList(),
     ): Flow<String>
 

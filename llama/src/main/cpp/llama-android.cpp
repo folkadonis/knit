@@ -331,11 +331,29 @@ Java_android_llama_cpp_LLamaAndroid_free_1batch(JNIEnv *, jobject, jlong batch_p
 
 extern "C"
 JNIEXPORT jlong JNICALL
-Java_android_llama_cpp_LLamaAndroid_new_1sampler(JNIEnv *, jobject) {
+Java_android_llama_cpp_LLamaAndroid_new_1sampler(
+        JNIEnv *, jobject,
+        jfloat temperature, jint top_k, jfloat top_p, jfloat repeat_penalty) {
     auto sparams = llama_sampler_chain_default_params();
     sparams.no_perf = true;
     llama_sampler * smpl = llama_sampler_chain_init(sparams);
-    llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+
+    if (temperature <= 0.0f) {
+        // Deterministic: pick the most likely token every step.
+        llama_sampler_chain_add(smpl, llama_sampler_init_greedy());
+    } else {
+        // Standard chain: penalties → top-k → top-p → temperature → sample.
+        if (repeat_penalty != 1.0f) {
+            // last_n=64, repeat=penalty, freq=0, present=0
+            llama_sampler_chain_add(smpl, llama_sampler_init_penalties(64, repeat_penalty, 0.0f, 0.0f));
+        }
+        if (top_k > 0) {
+            llama_sampler_chain_add(smpl, llama_sampler_init_top_k(top_k));
+        }
+        llama_sampler_chain_add(smpl, llama_sampler_init_top_p(top_p, 1));
+        llama_sampler_chain_add(smpl, llama_sampler_init_temp(temperature));
+        llama_sampler_chain_add(smpl, llama_sampler_init_dist(LLAMA_DEFAULT_SEED));
+    }
 
     return reinterpret_cast<jlong>(smpl);
 }

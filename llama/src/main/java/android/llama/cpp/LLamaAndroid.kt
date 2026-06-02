@@ -36,9 +36,6 @@ class LLamaAndroid {
         }
     }.asCoroutineDispatcher()
 
-    // Max NEW tokens to generate per turn (beyond the prompt).
-    private val nlen: Int = 2048
-
     // Actual context window used for the loaded model. Set by load().
     @Volatile private var nCtx: Int = 4096
 
@@ -51,7 +48,7 @@ class LLamaAndroid {
     private external fun backend_free()
     private external fun new_batch(nTokens: Int, embd: Int, nSeqMax: Int): Long
     private external fun free_batch(batch: Long)
-    private external fun new_sampler(): Long
+    private external fun new_sampler(temperature: Float, topK: Int, topP: Float, repeatPenalty: Float): Long
     private external fun free_sampler(sampler: Long)
     private external fun bench_model(
         context: Long,
@@ -112,35 +109,46 @@ class LLamaAndroid {
                     val batch = new_batch(effectiveCtx, 0, 1)
                     if (batch == 0L) throw IllegalStateException("new_batch() failed")
 
-                    val sampler = new_sampler()
-                    if (sampler == 0L) throw IllegalStateException("new_sampler() failed")
-
+                    // Sampler is created per-turn in send() from the user's
+                    // generation params, so it isn't part of the loaded state.
                     Log.i(tag, "Loaded model $pathToModel")
-                    threadLocalState.set(State.Loaded(model, context, batch, sampler))
+                    threadLocalState.set(State.Loaded(model, context, batch))
                 }
                 else -> throw IllegalStateException("Model already loaded")
             }
         }
     }
 
-    fun send(message: String): Flow<String> = flow {
+    fun send(
+        message: String,
+        temperature: Float = 0.7f,
+        topK: Int = 40,
+        topP: Float = 0.95f,
+        repeatPenalty: Float = 1.1f,
+        maxTokens: Int = 2048,
+    ): Flow<String> = flow {
         when (val state = threadLocalState.get()) {
             is State.Loaded -> {
-                // completion_init evaluates the prompt and returns its token count.
-                val nPrompt = completion_init(state.context, state.batch, message, nlen)
-                // Generate up to `nlen` NEW tokens beyond the prompt. The native loop
-                // stops when n_cur reaches the limit we pass, so the limit is
-                // prompt + nlen — clamped to the context so we never overrun the KV cache.
-                val nEnd = minOf(nPrompt + nlen, nCtx - 1)
-                val ncur = IntVar(nPrompt)
-                while (ncur.value < nEnd) {
-                    val str = completion_loop(state.context, state.batch, state.sampler, nEnd, ncur)
-                    if (str == null) {
-                        break
+                // Build a fresh sampler from this turn's params (cheap; also
+                // resets the repeat-penalty window per turn, which is correct).
+                val sampler = new_sampler(temperature, topK, topP, repeatPenalty)
+                if (sampler == 0L) throw IllegalStateException("new_sampler() failed")
+                try {
+                    // completion_init evaluates the prompt and returns its token count.
+                    val nPrompt = completion_init(state.context, state.batch, message, maxTokens)
+                    // Generate up to maxTokens NEW tokens beyond the prompt, clamped to
+                    // the context so we never overrun the KV cache.
+                    val nEnd = minOf(nPrompt + maxTokens, nCtx - 1)
+                    val ncur = IntVar(nPrompt)
+                    while (ncur.value < nEnd) {
+                        val str = completion_loop(state.context, state.batch, sampler, nEnd, ncur)
+                        if (str == null) break
+                        emit(str)
                     }
-                    emit(str)
+                    kv_cache_clear(state.context)
+                } finally {
+                    free_sampler(sampler)
                 }
-                kv_cache_clear(state.context)
             }
             else -> {}
         }
@@ -158,7 +166,6 @@ class LLamaAndroid {
                     free_context(state.context)
                     free_model(state.model)
                     free_batch(state.batch)
-                    free_sampler(state.sampler);
 
                     threadLocalState.set(State.Idle)
                 }
@@ -182,7 +189,7 @@ class LLamaAndroid {
 
         private sealed interface State {
             data object Idle: State
-            data class Loaded(val model: Long, val context: Long, val batch: Long, val sampler: Long): State
+            data class Loaded(val model: Long, val context: Long, val batch: Long): State
         }
 
         // Enforce only one instance of Llm.
