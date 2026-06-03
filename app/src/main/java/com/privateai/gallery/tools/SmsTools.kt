@@ -31,8 +31,9 @@ fun smsReadTransactionsTool(context: Context): Tool = Tool(
         "pre-computed money summary. Args (all optional): days (lookback window, default 90, max 365), " +
         "max (messages to scan, default 120, max 400). " +
         "Returns: {window_days, transaction_count, currency, total_spent, total_received, net, " +
-        "by_category:{...}, top_merchants:[...], recent:[...]}. Amounts are already summed — " +
-        "do NOT re-add them; just interpret and advise.",
+        "by_category:{...}, top_merchants:[...], subscriptions:[{name,amount,cadence,monthly_est,count}], " +
+        "monthly_subscription_cost, recent:[...]}. Amounts are already summed and recurring charges " +
+        "already detected — do NOT re-add them; just interpret and advise.",
     example = """{"tool":"sms.read_transactions","args":{"days":90}}""",
     execute = { args ->
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS)
@@ -60,6 +61,15 @@ private data class Txn(
     val isDebit: Boolean,     // true = money out, false = money in
     val category: String,
     val merchant: String,
+)
+
+private data class Subscription(
+    val name: String,
+    val amount: Double,       // typical per-charge amount
+    val cadence: String,      // "weekly" / "monthly" / etc.
+    val count: Int,           // how many charges seen in the window
+    val monthlyEst: Double,   // normalised cost per month
+    val lastMs: Long,
 )
 
 /** Words that, with an amount, mark an SMS as a real transaction. */
@@ -128,6 +138,85 @@ private fun isTransaction(body: String): Boolean {
     return hasDir && hasHint
 }
 
+/** Streaming/SaaS brands that are subscriptions even when only a couple charges show. */
+private val SUBSCRIPTION_BRANDS = listOf(
+    "netflix", "spotify", "hotstar", "prime", "youtube", "disney", "sony liv", "zee5",
+    "apple", "google one", "icloud", "gpay", "audible", "kindle", "canva", "adobe",
+    "notion", "dropbox", "linkedin", "chatgpt", "openai", "github", "microsoft 365",
+    "office 365", "cult", "cure.fit", "gym", "swiggy one", "zomato gold", "magicpin",
+)
+
+private fun median(values: List<Long>): Long {
+    if (values.isEmpty()) return 0
+    val s = values.sorted()
+    val m = s.size / 2
+    return if (s.size % 2 == 1) s[m] else (s[m - 1] + s[m]) / 2
+}
+
+/** Maps a median gap (in days) to a cadence label, or null if it isn't periodic. */
+private fun cadenceForGap(days: Long): String? = when (days) {
+    in 5..9 -> "weekly"
+    in 12..16 -> "fortnightly"
+    in 25..35 -> "monthly"
+    in 55..70 -> "bi-monthly"
+    in 80..100 -> "quarterly"
+    in 160..200 -> "half-yearly"
+    in 330..400 -> "yearly"
+    else -> null
+}
+
+/** Charges per month for a cadence — used to normalise cost to a monthly figure. */
+private fun perMonth(cadence: String): Double = when (cadence) {
+    "weekly" -> 4.33
+    "fortnightly" -> 2.17
+    "monthly" -> 1.0
+    "bi-monthly" -> 0.5
+    "quarterly" -> 1.0 / 3
+    "half-yearly" -> 1.0 / 6
+    "yearly" -> 1.0 / 12
+    else -> 1.0
+}
+
+/**
+ * Finds recurring debits: same merchant charged 2+ times at a steady interval and
+ * a roughly stable amount, OR a known subscription brand seen 2+ times. Returns
+ * them sorted by monthly cost (most expensive first).
+ */
+private fun detectSubscriptions(txns: List<Txn>): List<Subscription> {
+    val out = mutableListOf<Subscription>()
+    val debits = txns.filter { it.isDebit }
+    val groups = debits.groupBy { it.merchant.lowercase().trim() }
+    for ((key, items) in groups) {
+        if (items.size < 2) continue
+        val sorted = items.sortedBy { it.timeMs }
+        val amounts = sorted.map { it.amount }.sorted()
+        val typical = amounts[amounts.size / 2]                       // median amount
+        if (typical <= 0) continue
+        // Amounts must be roughly stable (subscriptions are fixed-ish): every charge
+        // within 25% of the median. Skip groups that are clearly variable spend.
+        val stable = amounts.all { kotlin.math.abs(it - typical) <= typical * 0.25 }
+        val isKnownBrand = SUBSCRIPTION_BRANDS.any { key.contains(it) }
+        if (!stable && !isKnownBrand) continue
+
+        val gapsDays = sorted.zipWithNext { a, b ->
+            (b.timeMs - a.timeMs) / (24L * 60 * 60 * 1000)
+        }.filter { it > 0 }
+        val medianGap = median(gapsDays)
+        val cadence = cadenceForGap(medianGap)
+            ?: if (isKnownBrand) "monthly" else continue            // brands default to monthly
+
+        out += Subscription(
+            name = sorted.first().merchant,
+            amount = typical,
+            cadence = cadence,
+            count = sorted.size,
+            monthlyEst = typical * perMonth(cadence),
+            lastMs = sorted.last().timeMs,
+        )
+    }
+    return out.sortedByDescending { it.monthlyEst }.take(8)
+}
+
 private fun summarize(context: Context, days: Int, max: Int): JsonObject {
     val sinceMs = System.currentTimeMillis() - days.toLong() * 24 * 60 * 60 * 1000
     val txns = mutableListOf<Txn>()
@@ -189,8 +278,11 @@ private fun summarize(context: Context, days: Int, max: Int): JsonObject {
         .sortedByDescending { it.second }
         .take(5)
 
+    val subscriptions = detectSubscriptions(txns)
+    val monthlySubCost = subscriptions.sumOf { it.monthlyEst }
+
     val dateFmt = SimpleDateFormat("MMM dd", Locale.US)
-    val recent = txns.sortedByDescending { it.timeMs }.take(8)
+    val recent = txns.sortedByDescending { it.timeMs }.take(6)
 
     fun r(v: Double): Long = v.roundToLong()
 
@@ -210,6 +302,19 @@ private fun summarize(context: Context, days: Int, max: Int): JsonObject {
                     put("name", JsonPrimitive(name))
                     put("spent", JsonPrimitive(r(amt)))
                     put("count", JsonPrimitive(count))
+                })
+            }
+        })
+        put("monthly_subscription_cost", JsonPrimitive(r(monthlySubCost)))
+        put("subscriptions", buildJsonArray {
+            subscriptions.forEach { s ->
+                add(buildJsonObject {
+                    put("name", JsonPrimitive(s.name))
+                    put("amount", JsonPrimitive(r(s.amount)))
+                    put("cadence", JsonPrimitive(s.cadence))
+                    put("monthly_est", JsonPrimitive(r(s.monthlyEst)))
+                    put("count", JsonPrimitive(s.count))
+                    put("last", JsonPrimitive(dateFmt.format(Date(s.lastMs))))
                 })
             }
         })
