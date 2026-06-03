@@ -145,13 +145,61 @@ class RealToolRegistry @Inject constructor(
      */
     override suspend fun dispatch(name: String, args: JsonObject): JsonObject {
         val tool = tools[name] ?: return buildJsonObject {
-            put("error", JsonPrimitive("unknown tool: $name"))
+            // Suggest the closest real tool names so the model self-corrects
+            // (e.g. "gmail.listunread" → "gmail.list_unread") instead of giving up.
+            val suggestions = suggestTools(name)
+            val hint = if (suggestions.isNotEmpty())
+                "unknown tool: $name. Did you mean: ${suggestions.joinToString(", ")}?"
+            else
+                "unknown tool: $name. Use one of the tools listed in your instructions."
+            put("error", JsonPrimitive(hint))
         }
         return try {
             tool.execute(args)
         } catch (e: Exception) {
             buildJsonObject { put("error", JsonPrimitive(e.message ?: "tool failed")) }
         }
+    }
+
+    /** Up to 3 closest tool names to [name] — same namespace prefix, substring
+     *  overlap, or small edit distance. Cheap heuristic for self-correction. */
+    private fun suggestTools(name: String): List<String> {
+        val target = name.lowercase()
+        val prefix = target.substringBefore('.', "")
+        return tools.keys
+            .map { it to scoreSimilarity(target, it.lowercase(), prefix) }
+            .filter { it.second > 0 }
+            .sortedByDescending { it.second }
+            .take(3)
+            .map { it.first }
+    }
+
+    private fun scoreSimilarity(target: String, candidate: String, targetPrefix: String): Int {
+        var score = 0
+        if (targetPrefix.isNotEmpty() && candidate.startsWith("$targetPrefix.")) score += 5
+        val stripped = target.replace("_", "").replace(".", "")
+        val candStripped = candidate.replace("_", "").replace(".", "")
+        if (candStripped == stripped) score += 10
+        else if (candStripped.contains(stripped) || stripped.contains(candStripped)) score += 4
+        else if (levenshtein(stripped, candStripped) <= 3) score += 2
+        return score
+    }
+
+    private fun levenshtein(a: String, b: String): Int {
+        val dp = IntArray(b.length + 1) { it }
+        for (i in 1..a.length) {
+            var prev = dp[0]; dp[0] = i
+            for (j in 1..b.length) {
+                val tmp = dp[j]
+                dp[j] = minOf(
+                    dp[j] + 1,
+                    dp[j - 1] + 1,
+                    prev + if (a[i - 1] == b[j - 1]) 0 else 1,
+                )
+                prev = tmp
+            }
+        }
+        return dp[b.length]
     }
 
     fun parse(raw: String): JsonObject = json.decodeFromString(JsonObject.serializer(), raw)
