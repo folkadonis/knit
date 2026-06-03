@@ -4,31 +4,35 @@ import android.annotation.SuppressLint
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.NoiseSuppressor
 import android.util.Log
 import com.k2fsa.sherpa.onnx.SileroVadModelConfig
 import com.k2fsa.sherpa.onnx.Vad
 import com.k2fsa.sherpa.onnx.VadModelConfig
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Hands-free voice pipeline: continuously listens, detects an utterance with
- * Silero VAD, transcribes it (Whisper), hands the text to the agent, speaks
- * the reply (VITS), then resumes listening. Fully on-device.
+ * Hands-free, GPT/Perplexity-style voice loop. The mic stays open the whole
+ * time — with acoustic echo cancellation so it doesn't hear the assistant's
+ * own voice — which enables **barge-in**: start talking while it's speaking and
+ * it cuts the reply and listens to you.
  *
- * The mic is paused while the agent thinks and while TTS speaks, so the
- * assistant never transcribes its own voice (simple barge-in avoidance).
- *
- * [run] drives the loop until the coroutine is cancelled. The caller supplies
- * [respond] — a suspend lambda that takes the recognized user text and returns
- * the agent's full reply.
+ * Pipeline: continuous capture → Silero VAD → Whisper STT → agent → VITS TTS,
+ * looped. TTS plays on its own job so the capture loop keeps running during
+ * playback; a fresh VAD utterance during SPEAKING (or a tap via [interrupt])
+ * stops playback immediately.
  */
 @Singleton
 class VoiceAssistant @Inject constructor(
@@ -46,13 +50,26 @@ class VoiceAssistant @Inject constructor(
     private val _lastHeard = MutableStateFlow("")
     val lastHeard: StateFlow<String> = _lastHeard.asStateFlow()
 
+    @Volatile private var speakJob: Job? = null
+    @Volatile private var speaking = false
+
     fun modelsReady(): Boolean = vadModels.isReady() && sttModels.isReady() && ttsModels.isReady()
 
-    /** Downloads any missing voice models (STT 101MB, TTS 40MB, VAD 2MB). */
     suspend fun ensureModels() {
         vadModels.ensureDownloaded()
         sttModels.ensureDownloaded()
         ttsModels.ensureDownloaded()
+    }
+
+    /** Manual interrupt (tap the orb) — stops the current spoken reply and
+     *  returns to listening. */
+    fun interrupt() {
+        if (speaking) {
+            speakJob?.cancel()
+            synthesizer.stop()
+            speaking = false
+            _phase.value = Phase.LISTENING
+        }
     }
 
     private suspend fun loadEngines() {
@@ -72,21 +89,18 @@ class VoiceAssistant @Inject constructor(
         }
     }
 
-    /**
-     * Runs the listen→transcribe→respond→speak loop until cancelled. Blocks the
-     * calling coroutine; launch it on a dedicated scope and cancel to stop.
-     */
     @SuppressLint("MissingPermission")
     suspend fun run(respond: suspend (String) -> String) = withContext(Dispatchers.IO) {
         loadEngines()
+        val scope = CoroutineScope(coroutineContext)
         val sampleRate = 16000
         val vad = Vad(
             config = VadModelConfig(
                 sileroVadModelConfig = SileroVadModelConfig(
                     model = vadModels.modelFile.absolutePath,
                     threshold = 0.5f,
-                    minSilenceDuration = 0.5f,
-                    minSpeechDuration = 0.25f,
+                    minSilenceDuration = 0.6f,
+                    minSpeechDuration = 0.3f,
                     windowSize = 512,
                 ),
                 sampleRate = sampleRate,
@@ -94,22 +108,33 @@ class VoiceAssistant @Inject constructor(
             ),
         )
 
-        val window = 512 // Silero window size (samples)
+        val window = 512
         val minBuf = AudioRecord.getMinBufferSize(
             sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
         ).coerceAtLeast(window * 4)
+        // VOICE_COMMUNICATION routes through the platform's echo-cancelled path,
+        // the key to not transcribing our own TTS during barge-in.
         val recorder = AudioRecord(
-            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            MediaRecorder.AudioSource.VOICE_COMMUNICATION,
             sampleRate, AudioFormat.CHANNEL_IN_MONO, AudioFormat.ENCODING_PCM_16BIT,
             minBuf,
         )
+        val aec = runCatching {
+            if (AcousticEchoCanceler.isAvailable())
+                AcousticEchoCanceler.create(recorder.audioSessionId)?.apply { enabled = true }
+            else null
+        }.getOrNull()
+        val ns = runCatching {
+            if (NoiseSuppressor.isAvailable())
+                NoiseSuppressor.create(recorder.audioSessionId)?.apply { enabled = true }
+            else null
+        }.getOrNull()
 
         val buf = ShortArray(window)
         try {
             recorder.startRecording()
             _phase.value = Phase.LISTENING
             while (coroutineContext.isActive) {
-                // Feed mic windows into VAD until it emits a complete utterance.
                 val n = recorder.read(buf, 0, buf.size)
                 if (n <= 0) continue
                 val samples = FloatArray(n) { buf[it] / 32768.0f }
@@ -121,44 +146,56 @@ class VoiceAssistant @Inject constructor(
                     val utterance = segment.samples
                     if (utterance.isEmpty()) continue
 
-                    // Pause mic while we transcribe → think → speak so the
-                    // assistant doesn't hear itself.
-                    recorder.stop()
-                    try {
-                        _phase.value = Phase.TRANSCRIBING
-                        val text = transcriber.transcribe(utterance, sampleRate).trim()
-                        if (text.isEmpty()) { resumeListening(recorder, vad); continue }
-                        _lastHeard.value = text
+                    // Barge-in: a fresh utterance while speaking cuts the reply.
+                    if (speaking) {
+                        speakJob?.cancel()
+                        synthesizer.stop()
+                        speaking = false
+                    }
 
-                        _phase.value = Phase.THINKING
-                        val reply = respond(text).trim()
+                    _phase.value = Phase.TRANSCRIBING
+                    val text = transcriber.transcribe(utterance, sampleRate).trim()
+                    if (text.isEmpty()) { _phase.value = Phase.LISTENING; continue }
+                    _lastHeard.value = text
 
-                        if (reply.isNotEmpty() && coroutineContext.isActive) {
-                            _phase.value = Phase.SPEAKING
-                            synthesizer.speak(reply.take(1200))
+                    _phase.value = Phase.THINKING
+                    val reply = respond(text).trim()
+
+                    if (reply.isNotEmpty() && coroutineContext.isActive) {
+                        // Speak on its own job so the capture loop keeps running
+                        // (that's what makes barge-in possible).
+                        speaking = true
+                        _phase.value = Phase.SPEAKING
+                        speakJob = scope.launch {
+                            try {
+                                synthesizer.speak(reply.take(1200))
+                            } finally {
+                                speaking = false
+                                if (_phase.value == Phase.SPEAKING) _phase.value = Phase.LISTENING
+                            }
                         }
-                    } finally {
-                        resumeListening(recorder, vad)
+                        // Drain any VAD audio captured during our own speech
+                        // start so the first chunk of TTS echo isn't mistaken
+                        // for the user.
+                        vad.clear()
+                    } else {
+                        _phase.value = Phase.LISTENING
                     }
                 }
             }
         } catch (t: Throwable) {
             Log.w(TAG, "voice loop ended: ${t.message}")
         } finally {
+            speakJob?.cancel()
+            speaking = false
             _phase.value = Phase.IDLE
             try { recorder.stop() } catch (_: Throwable) {}
             recorder.release()
             synthesizer.stop()
+            runCatching { aec?.release() }
+            runCatching { ns?.release() }
             vad.release()
         }
-    }
-
-    private fun resumeListening(recorder: AudioRecord, vad: Vad) {
-        vad.clear()
-        try {
-            if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) recorder.startRecording()
-        } catch (_: Throwable) {}
-        _phase.value = Phase.LISTENING
     }
 
     private companion object {

@@ -51,6 +51,9 @@ class VoiceModeViewModel @Inject constructor(
         }
     }
 
+    /** Tap-to-interrupt — cut the current spoken reply, back to listening. */
+    fun interrupt() = assistant.interrupt()
+
     fun stop() {
         job?.cancel()
         job = null
