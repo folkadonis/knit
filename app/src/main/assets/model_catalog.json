@@ -296,6 +296,32 @@
       "license": "Apache-2.0"
     },
     {
+      "model_id": "lfm2-700m-q4_k_m",
+      "display_name": "LFM2 700M (LiquidAI)",
+      "family": "qwen",
+      "parameters_b": 0.7,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/LiquidAI/LFM2-700M-GGUF/resolve/main/LFM2-700M-Q4_K_M.gguf",
+      "file_size_bytes": 468624320,
+      "context_length": 32768,
+      "checksum_sha256": "",
+      "min_ram_gb": 3.0,
+      "license": "LFM-Open-License"
+    },
+    {
+      "model_id": "lfm2-1.2b-q4_k_m",
+      "display_name": "LFM2 1.2B (LiquidAI)",
+      "family": "qwen",
+      "parameters_b": 1.2,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/LiquidAI/LFM2-1.2B-GGUF/resolve/main/LFM2-1.2B-Q4_K_M.gguf",
+      "file_size_bytes": 730893248,
+      "context_length": 32768,
+      "checksum_sha256": "",
+      "min_ram_gb": 4.0,
+      "license": "LFM-Open-License"
+    },
+    {
       "model_id": "mistral-7b-instruct-v0.3-q4_k_m",
       "display_name": "Mistral 7B Instruct v0.3",
       "family": "mistral",
