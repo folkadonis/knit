@@ -31,6 +31,9 @@ data class ChatMessage(
     val latencyMs: Long? = null,
     /** Tokens (model-side stream chunks) emitted to produce this reply. Null for user turns or while still streaming. */
     val tokens: Int? = null,
+    /** Time-to-first-token in ms — how long until the model emitted its first
+     *  chunk (prompt-processing latency). In-memory only; not persisted. */
+    val ttftMs: Long? = null,
 )
 
 /** A scoping triple identifying one chat session. */
@@ -369,8 +372,13 @@ class ChatViewModel @Inject constructor(
         // Track total tokens + wall-clock time across all generation passes
         // (one pass for plain chat, one-per-iteration for tool loops).
         val tokenCounter = intArrayOf(0)
-        val onToken: () -> Unit = { tokenCounter[0] = tokenCounter[0] + 1 }
         val startedAt = System.nanoTime()
+        // Captured on the first streamed chunk → time-to-first-token.
+        val firstTokenAt = longArrayOf(0L)
+        val onToken: () -> Unit = {
+            if (firstTokenAt[0] == 0L) firstTokenAt[0] = System.nanoTime()
+            tokenCounter[0] = tokenCounter[0] + 1
+        }
 
         try {
             val produced = if (usesTools) {
@@ -387,9 +395,11 @@ class ChatViewModel @Inject constructor(
             history[assistantIndex] = history[assistantIndex].copy(content = produced)
         } finally {
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+            val ttftMs = if (firstTokenAt[0] != 0L) (firstTokenAt[0] - startedAt) / 1_000_000L else null
             history[assistantIndex] = history[assistantIndex].copy(
                 latencyMs = elapsedMs,
                 tokens = tokenCounter[0],
+                ttftMs = ttftMs,
             )
             if (current == key) {
                 _uiState.update { it.copy(messages = history.toList(), generating = false) }

@@ -396,12 +396,13 @@ private fun MessageBubble(
         if (!isUser && msg.latencyMs != null && msg.tokens != null && msg.tokens > 0) {
             val seconds = msg.latencyMs / 1000.0
             val tps = if (seconds > 0.05) msg.tokens / seconds else 0.0
+            val ttftPart = msg.ttftMs?.let { " · first ${"%.1f".format(it / 1000.0)}s" } ?: ""
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(start = 4.dp, top = 2.dp),
             ) {
                 Text(
-                    text = "%.1fs · %d tokens · %.1f tok/s".format(seconds, msg.tokens, tps),
+                    text = "%.1fs · %d tokens · %.1f tok/s%s".format(seconds, msg.tokens, tps, ttftPart),
                     style = KnitTheme.typography.caption,
                     color = KnitTheme.colors.smoke,
                     modifier = Modifier.weight(1f),
