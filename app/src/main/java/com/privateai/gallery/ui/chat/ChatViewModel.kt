@@ -454,6 +454,15 @@ class ChatViewModel @Inject constructor(
     /** Stops any in-progress spoken reply. */
     fun stopSpeaking() = synthesizer.stop()
 
+    /** True when the loaded model is a vision LLM that can take an image. */
+    fun supportsImages(): Boolean =
+        (backend as? com.privateai.gallery.inference.DispatchingInferenceBackend)?.supportsImages() == true
+
+    /** Queue an image (PNG/JPEG bytes) to attach to the next message. */
+    fun attachImage(bytes: ByteArray?) {
+        (backend as? com.privateai.gallery.inference.DispatchingInferenceBackend)?.setPendingImage(bytes)
+    }
+
     private fun deriveTitle(firstMessage: String): String {
         val trimmed = firstMessage.trim().replace(Regex("\\s+"), " ")
         return if (trimmed.length <= MAX_TITLE_CHARS) trimmed

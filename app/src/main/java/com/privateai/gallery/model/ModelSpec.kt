@@ -20,6 +20,9 @@ data class ModelSpec(
     @SerialName("model_lib") val modelLib: String = "",
     // "gguf" → llama.cpp (CPU + KleidiAI). "task" → LiteRT-LM (GPU on Mali/Adreno).
     val format: String = "gguf",
+    // Vision-language model — enables the image-attach button + LiteRT-LM
+    // vision backend. Only meaningful for format="task".
+    val vision: Boolean = false,
 )
 
 @Serializable

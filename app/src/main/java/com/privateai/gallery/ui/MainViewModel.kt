@@ -721,8 +721,10 @@ class MainViewModel @Inject constructor(
                 // hold the previous one and load() would silently keep using it.
                 if (backend.isLoaded()) backend.unload()
                 // The dispatcher picks llama.cpp (gguf) vs LiteRT-LM (task) by spec.format.
-                (backend as? com.privateai.gallery.inference.DispatchingInferenceBackend)
-                    ?.setFormat(spec.format)
+                (backend as? com.privateai.gallery.inference.DispatchingInferenceBackend)?.apply {
+                    setFormat(spec.format)
+                    setVision(spec.vision)
+                }
                 val mlcPath = if (spec.hfRepo.isNotEmpty()) "${fileFor(spec).absolutePath}|${spec.modelLib}"
                               else fileFor(spec).absolutePath
                 backend.load(mlcPath, spec.contextLength)

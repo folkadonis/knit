@@ -173,6 +173,8 @@ fun ChatScreen(
             },
             onStop = { viewModel.stop() },
             onVoiceMode = { voiceMode = true },
+            supportsImages = viewModel.supportsImages(),
+            onAttachImage = { bytes -> viewModel.attachImage(bytes) },
         )
     }
 
@@ -475,8 +477,21 @@ private fun ChatInputBar(
     onSend: () -> Unit,
     onStop: () -> Unit,
     onVoiceMode: () -> Unit,
+    supportsImages: Boolean = false,
+    onAttachImage: (ByteArray?) -> Unit = {},
 ) {
     val context = LocalContext.current
+    var imageAttached by remember { mutableStateOf(false) }
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri: android.net.Uri? ->
+        if (uri != null) {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes != null) { onAttachImage(bytes); imageAttached = true }
+        }
+    }
     // On-device speech-to-text via sherpa-onnx Whisper — audio never leaves the
     // device (unlike the old system recognizer, which streamed to Google).
     val voiceVm: VoiceInputViewModel = androidx.hilt.navigation.compose.hiltViewModel()
@@ -529,12 +544,26 @@ private fun ChatInputBar(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        // Image attach — only for vision models. Turns peach once an image is queued.
+        if (supportsImages) {
+            Surface(
+                shape = CircleShape,
+                color = if (imageAttached) KnitTheme.colors.peach700 else KnitTheme.colors.surfaceWhite,
+                border = androidx.compose.foundation.BorderStroke(1.dp, KnitTheme.colors.borderEmphasized),
+                modifier = Modifier.size(40.dp),
+            ) {
+                IconButton(onClick = { imagePicker.launch("image/*") }, enabled = enabled, modifier = Modifier.fillMaxSize()) {
+                    Text("📷", style = KnitTheme.typography.body)
+                }
+            }
+            Spacer(Modifier.size(6.dp))
+        }
         OutlinedTextField(
             value = input,
             onValueChange = onInputChange,
             modifier = Modifier.weight(1f),
             placeholder = {
-                Text("Say something", style = KnitTheme.typography.body, color = KnitTheme.colors.mist)
+                Text(if (imageAttached) "Ask about the image…" else "Say something", style = KnitTheme.typography.body, color = KnitTheme.colors.mist)
             },
             enabled = enabled,
             maxLines = 4,
@@ -611,7 +640,7 @@ private fun ChatInputBar(
             modifier = Modifier.size(44.dp),
         ) {
             IconButton(
-                onClick = if (isStop) onStop else onSend,
+                onClick = if (isStop) onStop else { { onSend(); imageAttached = false } },
                 enabled = isStop || (enabled && input.isNotBlank()),
                 modifier = Modifier.fillMaxSize(),
             ) {

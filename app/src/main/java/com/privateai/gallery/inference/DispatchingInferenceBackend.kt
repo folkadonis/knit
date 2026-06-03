@@ -25,6 +25,20 @@ class DispatchingInferenceBackend @Inject constructor(
         pendingFormat = format.lowercase()
     }
 
+    /** Set before [load] for vision-capable models — enables the LiteRT-LM
+     *  vision backend so images can be attached. */
+    fun setVision(enabled: Boolean) {
+        liteRtLm.visionEnabled = enabled
+    }
+
+    /** True if the active model can take an image (a loaded LiteRT-LM VLM). */
+    fun supportsImages(): Boolean = active === liteRtLm && liteRtLm.visionEnabled
+
+    /** Queue an image for the next message (consumed once). */
+    fun setPendingImage(bytes: ByteArray?) {
+        liteRtLm.pendingImage = bytes
+    }
+
     override suspend fun load(modelPath: String, contextLength: Int) {
         val target: InferenceBackend = when (pendingFormat) {
             "task", "litertlm" -> liteRtLm

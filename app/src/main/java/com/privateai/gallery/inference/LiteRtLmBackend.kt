@@ -50,6 +50,10 @@ class LiteRtLmBackend @Inject constructor(
     // Stored so generate() can guard against prompts that would overflow the
     // KV cache and trigger a native crash inside LiteRT-LM.
     private var maxContextTokens: Int = 4096
+    // Vision (VLM) support: set before load() for image-capable models, and an
+    // image queued by the UI to attach to the next message.
+    @Volatile var visionEnabled: Boolean = false
+    @Volatile var pendingImage: ByteArray? = null
 
     override suspend fun load(modelPath: String, contextLength: Int) {
         withContext(Dispatchers.IO) {
@@ -80,6 +84,10 @@ class LiteRtLmBackend @Inject constructor(
         val cfg = EngineConfig(
             modelPath = modelPath,
             backend = backendChoice,
+            // Vision runs on the same backend as text for the spike; maxNumImages=1
+            // is plenty for "what's in this picture?". Null when not a VLM.
+            visionBackend = if (visionEnabled) backendChoice else null,
+            maxNumImages = if (visionEnabled) 1 else null,
             maxNumTokens = contextLength.coerceAtLeast(1024),
         )
         val e = Engine(cfg)
@@ -159,12 +167,17 @@ class LiteRtLmBackend @Inject constructor(
                 close(throwable)
             }
         }
+        // Attach a queued image (VLM) ahead of the text — image first so the
+        // model grounds the question on it. Consumed once, then cleared.
+        val image = pendingImage
+        pendingImage = null
+        val contents = if (image != null) {
+            Contents.of(listOf(Content.ImageBytes(image), Content.Text(userText)))
+        } else {
+            Contents.of(listOf(Content.Text(userText)))
+        }
         try {
-            conv.sendMessageAsync(
-                Contents.of(listOf(Content.Text(userText))),
-                callback,
-                emptyMap(),
-            )
+            conv.sendMessageAsync(contents, callback, emptyMap())
         } catch (t: Throwable) {
             close(t)
             return@callbackFlow
