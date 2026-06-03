@@ -255,6 +255,58 @@
       "checksum_sha256": "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423",
       "min_ram_gb": 8.0,
       "license": "Apache-2.0"
+    },
+    {
+      "model_id": "llama-3.2-1b-instruct-q4_k_m",
+      "display_name": "Llama 3.2 1B Instruct",
+      "family": "llama",
+      "parameters_b": 1.0,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/bartowski/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_K_M.gguf",
+      "file_size_bytes": 807694464,
+      "context_length": 131072,
+      "checksum_sha256": "",
+      "min_ram_gb": 4.0,
+      "license": "Llama-3.2-Community"
+    },
+    {
+      "model_id": "smollm2-1.7b-instruct-q4_k_m",
+      "display_name": "SmolLM2 1.7B Instruct",
+      "family": "qwen",
+      "parameters_b": 1.7,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/bartowski/SmolLM2-1.7B-Instruct-GGUF/resolve/main/SmolLM2-1.7B-Instruct-Q4_K_M.gguf",
+      "file_size_bytes": 1055609824,
+      "context_length": 8192,
+      "checksum_sha256": "",
+      "min_ram_gb": 4.0,
+      "license": "Apache-2.0"
+    },
+    {
+      "model_id": "qwen3-1.7b-instruct-q4_k_m",
+      "display_name": "Qwen3 1.7B Instruct",
+      "family": "qwen",
+      "parameters_b": 1.7,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_K_M.gguf",
+      "file_size_bytes": 1107409472,
+      "context_length": 32768,
+      "checksum_sha256": "",
+      "min_ram_gb": 4.0,
+      "license": "Apache-2.0"
+    },
+    {
+      "model_id": "mistral-7b-instruct-v0.3-q4_k_m",
+      "display_name": "Mistral 7B Instruct v0.3",
+      "family": "mistral",
+      "parameters_b": 7.0,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-Q4_K_M.gguf",
+      "file_size_bytes": 4372812000,
+      "context_length": 32768,
+      "checksum_sha256": "",
+      "min_ram_gb": 8.0,
+      "license": "Apache-2.0"
     }
   ]
 }

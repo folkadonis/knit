@@ -115,6 +115,35 @@ object Phi4ChatTemplate : ChatTemplate {
     }
 }
 
+/**
+ * Mistral instruct template.
+ *
+ * Format (no separate system role — system text is folded into the first
+ * instruction):
+ *   <s>[INST] {system}\n\n{user} [/INST] {response}</s>[INST] {user} [/INST]
+ */
+object MistralChatTemplate : ChatTemplate {
+    override val stopMarkers = listOf("</s>", "[INST]")
+
+    override fun build(systemPrompt: String, turns: List<Pair<String, String>>): String {
+        val sb = StringBuilder("<s>")
+        var systemInjected = false
+        turns.forEach { (role, content) ->
+            if (role == "assistant") {
+                sb.append(" ").append(content).append("</s>")
+            } else {
+                sb.append("[INST] ")
+                if (!systemInjected && systemPrompt.isNotBlank()) {
+                    sb.append(systemPrompt).append("\n\n")
+                    systemInjected = true
+                }
+                sb.append(content).append(" [/INST]")
+            }
+        }
+        return sb.toString()
+    }
+}
+
 object ChatTemplates {
     /** Picks the template for the given model family, falling back to Qwen. */
     fun forFamily(family: String): ChatTemplate = when (family.lowercase()) {
@@ -122,6 +151,7 @@ object ChatTemplates {
         "qwen" -> QwenChatMlTemplate
         "gemma" -> GemmaChatTemplate
         "phi4" -> Phi4ChatTemplate
+        "mistral" -> MistralChatTemplate
         else -> QwenChatMlTemplate
     }
 }
