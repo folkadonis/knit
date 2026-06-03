@@ -546,6 +546,27 @@ class MainViewModel @Inject constructor(
         }
         val dest = fileFor(spec)
         dest.parentFile?.mkdirs()
+        try {
+            streamToFile(spec.downloadUrl, spec, dest)
+        } catch (e: java.net.UnknownHostException) {
+            // The primary host can't be resolved on this network — huggingface.co is
+            // blocked or DNS-poisoned on some ISPs/regions. Retry the identical path on
+            // the community mirror, which serves the same files.
+            val mirror = mirrorUrlFor(spec.downloadUrl) ?: throw e
+            streamToFile(mirror, spec, dest)
+        } catch (e: java.net.ConnectException) {
+            // Host resolves but the socket is refused/blocked — same mitigation.
+            val mirror = mirrorUrlFor(spec.downloadUrl) ?: throw e
+            streamToFile(mirror, spec, dest)
+        }
+    }
+
+    /** Rewrites a huggingface.co URL to the hf-mirror.com mirror (identical paths). */
+    private fun mirrorUrlFor(url: String): String? =
+        if (url.contains("huggingface.co")) url.replace("huggingface.co", "hf-mirror.com") else null
+
+    /** Streams [url] into [dest], resuming from any partial bytes already on disk. */
+    private fun streamToFile(url: String, spec: ModelSpec, dest: File) {
         val catalogSize = spec.fileSizeBytes
         // Resume from wherever we left off, regardless of whether we know the total.
         var existing = if (dest.exists()) dest.length() else 0L
@@ -561,7 +582,7 @@ class MainViewModel @Inject constructor(
             totalBytes = catalogSize,
         )
 
-        val conn = (URL(spec.downloadUrl).openConnection() as HttpURLConnection).apply {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
             if (existing > 0) setRequestProperty("Range", "bytes=$existing-")
             connectTimeout = 30_000
             readTimeout = 30_000
