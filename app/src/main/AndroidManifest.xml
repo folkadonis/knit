@@ -12,6 +12,9 @@
     <uses-permission android:name="android.permission.READ_CONTACTS" />
     <!-- On-device speech-to-text (Phase 1 voice input via sherpa-onnx Whisper). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Read bank / UPI / credit-card transaction SMS for the Money Coach agent.
+         Parsed entirely on-device; message content never leaves the phone. -->
+    <uses-permission android:name="android.permission.READ_SMS" />
 
     <application
         android:name=".App"

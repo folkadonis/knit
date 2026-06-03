@@ -64,10 +64,27 @@ import com.privateai.gallery.ui.theme.KnitTheme
 fun ChatScreen(
     viewModel: ChatViewModel = hiltViewModel(),
     examples: List<String> = emptyList(),
+    requestsSms: Boolean = false,
 ) {
     val state by viewModel.uiState.collectAsState()
     val expandedArtifact by viewModel.expandedArtifact.collectAsState()
     var input by remember { mutableStateOf("") }
+    val context = LocalContext.current
+
+    // Money Coach needs SMS to read transaction alerts. Ask up-front (once) so
+    // the grant is done before the model calls the tool — much smoother than
+    // bouncing the user to system Settings mid-conversation.
+    val smsPermission = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { /* tool reports its own status if denied */ }
+    LaunchedEffect(requestsSms) {
+        if (requestsSms) {
+            val granted = androidx.core.content.ContextCompat.checkSelfPermission(
+                context, android.Manifest.permission.READ_SMS,
+            ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+            if (!granted) smsPermission.launch(android.Manifest.permission.READ_SMS)
+        }
+    }
     var voiceMode by remember { mutableStateOf(false) }
     val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()

@@ -104,6 +104,8 @@ class RealToolRegistry @Inject constructor(
         calendarReadTool(context),
         calendarAddTool(context),
         contactsSearchTool(context),
+        // SMS — on-device financial transaction analysis (permission-gated)
+        smsReadTransactionsTool(context),
         // File operations
         fileReadTool(context),
         fileWriteTool(context),
