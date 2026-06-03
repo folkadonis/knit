@@ -28,13 +28,14 @@ import kotlin.math.roundToLong
 fun smsReadTransactionsTool(context: Context): Tool = Tool(
     name = "sms.read_transactions",
     description = "Reads the user's bank/UPI/credit-card transaction SMS on-device and returns a " +
-        "pre-computed money summary. Args (all optional): days (lookback window, default 90, max 365), " +
-        "max (messages to scan, default 120, max 400). " +
+        "pre-computed money summary. Promotional/marketing SMS are filtered out. " +
+        "Args (all optional): days (lookback window, default 365 = full year, max 365), " +
+        "max (messages to scan, default 3000, max 8000). " +
         "Returns: {window_days, transaction_count, currency, total_spent, total_received, net, " +
         "by_category:{...}, top_merchants:[...], subscriptions:[{name,amount,cadence,monthly_est,count}], " +
         "monthly_subscription_cost, recent:[...]}. Amounts are already summed and recurring charges " +
         "already detected — do NOT re-add them; just interpret and advise.",
-    example = """{"tool":"sms.read_transactions","args":{"days":90}}""",
+    example = """{"tool":"sms.read_transactions","args":{"days":365}}""",
     execute = { args ->
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS)
             != PackageManager.PERMISSION_GRANTED
@@ -46,8 +47,8 @@ fun smsReadTransactionsTool(context: Context): Tool = Tool(
                 ))
             }
         }
-        val days = args["days"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(1, 365) ?: 90
-        val max = args["max"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(20, 400) ?: 120
+        val days = args["days"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(1, 365) ?: 365
+        val max = args["max"]?.jsonPrimitive?.contentOrNull?.toIntOrNull()?.coerceIn(50, 8000) ?: 3000
         withContext(Dispatchers.IO) { summarize(context, days, max) }
     },
 )
@@ -72,11 +73,23 @@ private data class Subscription(
     val lastMs: Long,
 )
 
-/** Words that, with an amount, mark an SMS as a real transaction. */
-private val DEBIT_WORDS = listOf("debited", "spent", "withdrawn", "paid", "purchase", "debit", "sent", "deducted")
-private val CREDIT_WORDS = listOf("credited", "received", "deposited", "refund", "credit", "added")
-private val TXN_HINTS = listOf("a/c", "acct", "account", "upi", "txn", "transaction", "card", "bank",
-    "imps", "neft", "rtgs", "balance", "avl bal", "available", "ref no", "rrn", "vpa")
+// Word-boundary regex so "credited" doesn't match "credit card OFFER" and "paid"
+// doesn't match "prepaid". A real alert reports a COMPLETED debit/credit.
+private val DEBIT_RE = Regex("""\b(debited|spent|withdrawn|deducted|paid|purchased)\b""", RegexOption.IGNORE_CASE)
+private val CREDIT_RE = Regex("""\b(credited|received|deposited|refunded)\b""", RegexOption.IGNORE_CASE)
+
+// An account/card/UPI token — present in genuine bank alerts, absent from most promos.
+private val ACCOUNT_RE = Regex(
+    """(a/c|ac/|acct|\baccount\b|\bcard\b|x{2,}\d|\*{2,}\d|\bvpa\b|\bupi\b|\bimps\b|\bneft\b|\brtgs\b|avl\s*bal|avbl\s*bal|available\s*bal|a/c\s*no)""",
+    RegexOption.IGNORE_CASE,
+)
+
+// Marketing / promo language. If ANY of these appear, it's not a real transaction —
+// reject outright. This kills "spend Rs.500 get Rs.100 cashback", loan offers, sales.
+private val PROMO_RE = Regex(
+    """\b(off|offer|offers|discount|cashback|coupon|voucher|sale|deal|deals|win|winner|congratulation|congrats|hurry|expires|expiring|lowest|buy\s*now|shop\s*now|order\s*now|use\s*code|promo|reward\s*point|redeem|pre-?approved|eligible|apply\s*now|get\s*up\s*to|flat\s*\d|save\s*up\s*to|emi\s*offer|loan\s*offer|click|t&c|terms\s*apply|http|www\.|\bbit\.ly|unsubscribe)\b""",
+    RegexOption.IGNORE_CASE,
+)
 
 /** Crude category keywords → bucket. First match wins. */
 private val CATEGORY_RULES: List<Pair<String, List<String>>> = listOf(
@@ -132,18 +145,20 @@ private fun extractMerchant(body: String, sender: String): String {
 }
 
 private fun isTransaction(body: String): Boolean {
-    val b = body.lowercase()
-    val hasDir = DEBIT_WORDS.any { b.contains(it) } || CREDIT_WORDS.any { b.contains(it) }
-    val hasHint = TXN_HINTS.any { b.contains(it) }
-    return hasDir && hasHint
+    // Reject anything that smells like marketing first.
+    if (PROMO_RE.containsMatchIn(body)) return false
+    val hasDir = DEBIT_RE.containsMatchIn(body) || CREDIT_RE.containsMatchIn(body)
+    val hasAccount = ACCOUNT_RE.containsMatchIn(body)
+    // Genuine alert = a completed debit/credit AND an account/card/UPI reference.
+    return hasDir && hasAccount
 }
 
 /** Streaming/SaaS brands that are subscriptions even when only a couple charges show. */
 private val SUBSCRIPTION_BRANDS = listOf(
     "netflix", "spotify", "hotstar", "prime", "youtube", "disney", "sony liv", "zee5",
-    "apple", "google one", "icloud", "gpay", "audible", "kindle", "canva", "adobe",
+    "apple", "google one", "icloud", "audible", "kindle", "canva", "adobe",
     "notion", "dropbox", "linkedin", "chatgpt", "openai", "github", "microsoft 365",
-    "office 365", "cult", "cure.fit", "gym", "swiggy one", "zomato gold", "magicpin",
+    "office 365", "cult", "cure.fit", "swiggy one", "zomato gold",
 )
 
 private fun median(values: List<Long>): Long {
@@ -182,20 +197,32 @@ private fun perMonth(cadence: String): Double = when (cadence) {
  * a roughly stable amount, OR a known subscription brand seen 2+ times. Returns
  * them sorted by monthly cost (most expensive first).
  */
-private fun detectSubscriptions(txns: List<Txn>): List<Subscription> {
+private fun detectSubscriptions(txns: List<Txn>, windowDays: Int): List<Subscription> {
     val out = mutableListOf<Subscription>()
     val debits = txns.filter { it.isDebit }
     val groups = debits.groupBy { it.merchant.lowercase().trim() }
     for ((key, items) in groups) {
-        if (items.size < 2) continue
         val sorted = items.sortedBy { it.timeMs }
         val amounts = sorted.map { it.amount }.sorted()
         val typical = amounts[amounts.size / 2]                       // median amount
         if (typical <= 0) continue
+        val isKnownBrand = SUBSCRIPTION_BRANDS.any { key.contains(it) }
+
+        // A single charge from a known brand over a year-ish window is almost
+        // certainly an ANNUAL subscription (e.g. Prime ₹1499/yr shows once).
+        if (sorted.size < 2) {
+            if (isKnownBrand && windowDays >= 300) {
+                out += Subscription(
+                    name = sorted.first().merchant, amount = typical, cadence = "yearly",
+                    count = 1, monthlyEst = typical * perMonth("yearly"), lastMs = sorted.last().timeMs,
+                )
+            }
+            continue
+        }
+
         // Amounts must be roughly stable (subscriptions are fixed-ish): every charge
         // within 25% of the median. Skip groups that are clearly variable spend.
         val stable = amounts.all { kotlin.math.abs(it - typical) <= typical * 0.25 }
-        val isKnownBrand = SUBSCRIPTION_BRANDS.any { key.contains(it) }
         if (!stable && !isKnownBrand) continue
 
         val gapsDays = sorted.zipWithNext { a, b ->
@@ -238,13 +265,9 @@ private fun summarize(context: Context, days: Int, max: Int): JsonObject {
                 val amount = parseAmount(body) ?: continue
                 val sender = c.getString(iAddr) ?: "?"
                 val date = c.getLong(iDate)
-                val b = body.lowercase()
-                // Direction: prefer explicit debit words; fall back to credit.
-                val isDebit = when {
-                    DEBIT_WORDS.any { b.contains(it) } -> true
-                    CREDIT_WORDS.any { b.contains(it) } -> false
-                    else -> true
-                }
+                // Direction: credit words win when present (e.g. "salary credited"),
+                // otherwise treat as a debit (the common case).
+                val isDebit = !(CREDIT_RE.containsMatchIn(body) && !DEBIT_RE.containsMatchIn(body))
                 txns += Txn(date, sender, amount, isDebit, categorize(body), extractMerchant(body, sender))
             }
         }
@@ -278,7 +301,7 @@ private fun summarize(context: Context, days: Int, max: Int): JsonObject {
         .sortedByDescending { it.second }
         .take(5)
 
-    val subscriptions = detectSubscriptions(txns)
+    val subscriptions = detectSubscriptions(txns, days)
     val monthlySubCost = subscriptions.sumOf { it.monthlyEst }
 
     val dateFmt = SimpleDateFormat("MMM dd", Locale.US)

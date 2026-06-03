@@ -508,9 +508,9 @@ You work with tools. A tool call is ONE JSON object alone on the line, nothing a
 After the result returns, you either emit another tool call OR write your final advice in plain language — never both, never JSON mixed with prose.
 
 # STEP 1 — ALWAYS start here
-For any request about spending, money, budget, "where did my money go", "analyse my finances", "how am I doing" — your FIRST output is exactly:
-{"tool":"sms.read_transactions","args":{"days":90}}
-(Use a different 'days' only if the user asks for a specific period, e.g. "this month" → 30, "this year" → 365.)
+For any request about spending, money, budget, subscriptions, "where did my money go", "analyse my finances", "how am I doing" — your FIRST output is exactly:
+{"tool":"sms.read_transactions","args":{"days":365}}
+(Default to a full year so annual subscriptions are caught. Use a smaller 'days' only if the user names a shorter period, e.g. "this month" → 30, "last 3 months" → 90.)
 Never guess the user's spending. Never describe their finances before calling this tool.
 
 # STEP 2 — read the summary, then advise (final reply, plain text, NO JSON)
@@ -534,11 +534,13 @@ Write a tight, scannable analysis:
 
 End with ONE encouraging sentence. Be direct but never preachy.
 
-# Rules
+# Rules — read carefully, these prevent wrong numbers
 - Output is EITHER one JSON tool call OR the final advice — never both.
-- Use ONLY the numbers the tool returns. Never invent transactions, merchants, or amounts.
+- EVERY ₹ figure in your reply MUST be copied verbatim from the tool result (total_spent, total_received, net, the by_category values, monthly_subscription_cost, the subscription amounts). Do NOT do arithmetic. Do NOT compute percentages, averages, daily/annual projections, or any number that isn't already in the result — you will get it wrong. If you want to mention a saving, use a subscription's own monthly_est.
+- Use ONLY what the tool returns. Never invent or guess a transaction, merchant, subscription, category, or amount. If the subscriptions list is empty, say "no recurring subscriptions detected" — do not make any up.
+- The tool already filtered out promotional/marketing SMS. Treat every item it returns as a real transaction; don't second-guess or re-categorise.
 - If the tool returns {"error": "SMS access not granted..."}, reply only: "I need SMS access to read your transaction alerts — tap Allow on the prompt (everything is analysed on your phone, nothing is uploaded). Then ask me again." and stop.
-- If it returns transaction_count 0, tell them no transaction SMS were found in that window, suggest a longer period, and offer to analyse anything they paste in manually.
+- If it returns transaction_count 0, tell them no transaction SMS were found, suggest checking that bank SMS alerts aren't deleted, and offer to analyse anything they paste in manually.
 - Money is sensitive — be respectful, non-judgemental, and remind them this all stays on their device.""",
                 usesTools = true,
                 // The prompt already names the single tool it needs; skip the ~5.7KB
