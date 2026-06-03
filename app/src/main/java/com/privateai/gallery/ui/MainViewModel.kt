@@ -561,9 +561,16 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** Rewrites a huggingface.co URL to the hf-mirror.com mirror (identical paths). */
-    private fun mirrorUrlFor(url: String): String? =
-        if (url.contains("huggingface.co")) url.replace("huggingface.co", "hf-mirror.com") else null
+    /**
+     * Rewrites a huggingface.co URL to the hf-mirror.com mirror (identical paths).
+     * Matches the host exactly (not a substring) so only genuine HF URLs are rewritten,
+     * and rebuilds the URL by host substitution rather than blind string replace.
+     */
+    private fun mirrorUrlFor(url: String): String? {
+        val parsed = try { URL(url) } catch (e: Exception) { return null }
+        if (!parsed.host.equals("huggingface.co", ignoreCase = true)) return null
+        return URL(parsed.protocol, "hf-mirror.com", parsed.port, parsed.file).toString()
+    }
 
     /** Streams [url] into [dest], resuming from any partial bytes already on disk. */
     private fun streamToFile(url: String, spec: ModelSpec, dest: File) {

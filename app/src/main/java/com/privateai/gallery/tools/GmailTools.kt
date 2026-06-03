@@ -5,6 +5,7 @@ import com.privateai.gallery.gmail.SendConsentGate
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -13,11 +14,18 @@ import kotlinx.serialization.json.jsonPrimitive
 private const val PRIORITY_HIGH_LABEL = "Priority/High"
 private const val PRIORITY_LOW_LABEL = "Priority/Low"
 
+/** Pulls the bare address out of a "Display Name <addr@host>" From/To header. */
+private fun bareEmail(raw: String): String {
+    val angle = Regex("<([^>]+)>").find(raw)?.groupValues?.get(1)
+    return (angle ?: raw).trim()
+}
+
 fun gmailListUnreadTool(gmail: GmailService): Tool = Tool(
     name = "gmail.list_unread",
-    description = "Lists the user's unread Gmail messages with sender, subject, snippet, and date. " +
+    description = "Lists the user's unread Gmail messages. " +
         "Optional args: max (default 10, max 25), query (extra Gmail search filter like 'from:boss' or 'newer_than:1d'). " +
-        "Returns: {messages:[{id,from,subject,snippet,date,labels}], count}.",
+        "Returns: {count, messages:[{id,from,email,subject,snippet}]}. " +
+        "'email' is the sender's bare address — pass it straight to gmail.create_draft 'to'.",
     example = """{"tool":"gmail.list_unread","args":{"max":10}}""",
     execute = { args ->
         val max = (args["max"]?.jsonPrimitive?.intOrNull ?: 10).coerceIn(1, 25)
@@ -26,15 +34,16 @@ fun gmailListUnreadTool(gmail: GmailService): Tool = Tool(
         val list = gmail.listMessages(query, max)
         buildJsonObject {
             put("count", JsonPrimitive(list.size))
+            // Keep each row lean: drop the date and labelIds (not needed for triage)
+            // and cap the snippet so a 10-message inbox stays small in context.
             put("messages", buildJsonArray {
                 list.forEach { m ->
                     add(buildJsonObject {
                         put("id", JsonPrimitive(m.id))
                         put("from", JsonPrimitive(m.from))
+                        put("email", JsonPrimitive(bareEmail(m.from)))
                         put("subject", JsonPrimitive(m.subject))
-                        put("snippet", JsonPrimitive(m.snippet))
-                        put("date", JsonPrimitive(m.date))
-                        put("labels", buildJsonArray { m.labelIds.forEach { add(JsonPrimitive(it)) } })
+                        put("snippet", JsonPrimitive(m.snippet.take(140)))
                     })
                 }
             })
@@ -67,13 +76,20 @@ fun gmailGetTool(gmail: GmailService): Tool = Tool(
 
 fun gmailSetPriorityTool(gmail: GmailService): Tool = Tool(
     name = "gmail.set_priority",
-    description = "Applies a priority label to a Gmail message. Args: id (message id), " +
-        "priority (one of 'high', 'low', or 'none' to clear). Creates the labels on first use. " +
-        "Use after categorizing — 'high' for urgent/actionable, 'low' for newsletters/FYI.",
-    example = """{"tool":"gmail.set_priority","args":{"id":"18d4f0a7c8a91234","priority":"high"}}""",
+    description = "Applies a priority label to one OR many Gmail messages at once. " +
+        "Args: priority (one of 'high', 'low', or 'none' to clear) plus EITHER id (single message id) " +
+        "OR ids (array of message ids — label them all in one call). Creates the labels on first use. " +
+        "Prefer the ids array to label every high (or every low) message in a single call.",
+    example = """{"tool":"gmail.set_priority","args":{"ids":["18d4f0a7c8a91234","18d4f0b1c9a05678"],"priority":"high"}}""",
     execute = { args ->
-        val id = args["id"]?.jsonPrimitive?.contentOrNull
-            ?: throw IllegalArgumentException("missing 'id'")
+        // Accept a single id or a batch of ids.
+        val ids: List<String> = buildList {
+            args["id"]?.jsonPrimitive?.contentOrNull?.let { add(it) }
+            (args["ids"] as? kotlinx.serialization.json.JsonArray)?.forEach {
+                it.jsonPrimitive.contentOrNull?.let { s -> add(s) }
+            }
+        }.distinct()
+        if (ids.isEmpty()) throw IllegalArgumentException("missing 'id' or 'ids'")
         val priority = args["priority"]?.jsonPrimitive?.contentOrNull?.lowercase()
             ?: throw IllegalArgumentException("missing 'priority'")
         val highId = gmail.getOrCreateLabel(PRIORITY_HIGH_LABEL)
@@ -84,11 +100,14 @@ fun gmailSetPriorityTool(gmail: GmailService): Tool = Tool(
             "none", "clear" -> emptyList<String>() to listOf(highId, lowId)
             else -> throw IllegalArgumentException("priority must be 'high', 'low', or 'none'")
         }
-        gmail.modifyLabels(id, add, remove)
+        var labeled = 0
+        for (id in ids) {
+            runCatching { gmail.modifyLabels(id, add, remove) }.onSuccess { labeled++ }
+        }
         buildJsonObject {
-            put("id", JsonPrimitive(id))
+            put("labeled", JsonPrimitive(labeled))
             put("priority", JsonPrimitive(priority))
-            put("ok", JsonPrimitive(true))
+            put("ok", JsonPrimitive(labeled > 0))
         }
     },
 )
@@ -96,22 +115,26 @@ fun gmailSetPriorityTool(gmail: GmailService): Tool = Tool(
 fun gmailCreateDraftTool(gmail: GmailService): Tool = Tool(
     name = "gmail.create_draft",
     description = "Creates a Gmail draft (saved to Drafts, not sent). " +
-        "Args: to (email address), subject, body. " +
-        "Optional: reply_to_id (message id to reply to — adds threading headers automatically). " +
-        "Returns: {draft_id, to, subject}. Use gmail.send_draft afterwards to actually send (user is asked to confirm).",
-    example = """{"tool":"gmail.create_draft","args":{"to":"alice@example.com","subject":"Re: Status","body":"Hi Alice, ...","reply_to_id":"18d4f0a7c8a91234"}}""",
+        "Args: body (required), subject. " +
+        "to is OPTIONAL when reply_to_id is given — the recipient, subject (Re: …), and threading " +
+        "are filled in automatically from the original message. Pass reply_to_id whenever replying. " +
+        "Returns: {draft_id, to, subject}. Use gmail.send_draft afterwards to actually send (user confirms).",
+    example = """{"tool":"gmail.create_draft","args":{"reply_to_id":"18d4f0a7c8a91234","body":"Hi Alice, ..."}}""",
     execute = { args ->
-        val to = args["to"]?.jsonPrimitive?.contentOrNull
-            ?: throw IllegalArgumentException("missing 'to'")
-        val subject = args["subject"]?.jsonPrimitive?.contentOrNull ?: ""
         val body = args["body"]?.jsonPrimitive?.contentOrNull
             ?: throw IllegalArgumentException("missing 'body'")
         val replyToId = args["reply_to_id"]?.jsonPrimitive?.contentOrNull
-        val (threadId, inReplyTo) = if (replyToId != null) {
-            val orig = gmail.getMessage(replyToId)
-            orig.threadId to orig.messageIdHeader
-        } else null to null
-        val draftId = gmail.createDraft(to, subject, body, threadId, inReplyTo)
+        // Fetch the original once (if replying) so we can auto-fill recipient,
+        // subject, and threading headers — the model often omits or mangles these.
+        val orig = replyToId?.let { gmail.getMessage(it) }
+        val to = args["to"]?.jsonPrimitive?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }
+            ?.let { bareEmail(it) }
+            ?: orig?.from?.let { bareEmail(it) }
+            ?: throw IllegalArgumentException("missing 'to' (and no reply_to_id to derive it from)")
+        val subject = args["subject"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            ?: orig?.subject?.let { if (it.startsWith("Re:", ignoreCase = true)) it else "Re: $it" }
+            ?: ""
+        val draftId = gmail.createDraft(to, subject, body, orig?.threadId, orig?.messageIdHeader)
         buildJsonObject {
             put("draft_id", JsonPrimitive(draftId))
             put("to", JsonPrimitive(to))

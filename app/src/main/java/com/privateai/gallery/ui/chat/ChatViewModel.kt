@@ -535,8 +535,20 @@ class ChatViewModel @Inject constructor(
             updateLive("🔧 `${call.tool}`…")
             val result = tools.dispatch(call.tool, call.args)
             updateLive("")   // clear before the model starts its next reply
+            // Cap the result injected back into context so a large payload (e.g. a
+            // full inbox listing) can't blow past a 4K-context model's window over
+            // a multi-step tool loop.
+            val resultStr = result.toString().let {
+                if (it.length > MAX_TOOL_RESULT_CHARS) it.take(MAX_TOOL_RESULT_CHARS) + "…(truncated)" else it
+            }
             turns += "assistant" to output
-            turns += "user" to "Tool result for ${call.tool}: $result. Now reply to the user in plain language."
+            // IMPORTANT: do NOT tell the model to "reply in plain language" here —
+            // that prematurely ends multi-step workflows (the model would stop after
+            // the first tool). Let it decide: another tool call, or the final reply.
+            turns += "user" to ("Tool result for ${call.tool}: $resultStr\n\n" +
+                "If your instructions require another step, emit the next single tool-call " +
+                "JSON now. Otherwise, write your final reply to the user in plain language " +
+                "(no JSON).")
             iterations++
         }
         val fallback = "(stopped after $MAX_TOOL_ITERATIONS tool calls)\n\n$lastOutput"
@@ -551,6 +563,9 @@ class ChatViewModel @Inject constructor(
         // model emits text instead of a tool call, so this is a safety cap,
         // not an expected length.
         const val MAX_TOOL_ITERATIONS = 25
+        // Cap on a single tool result fed back into the prompt. Keeps a big inbox
+        // listing or document fetch from overflowing small context windows.
+        const val MAX_TOOL_RESULT_CHARS = 2200
         const val MAX_TITLE_CHARS = 40
     }
 }
