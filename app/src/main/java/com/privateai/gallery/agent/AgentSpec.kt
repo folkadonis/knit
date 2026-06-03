@@ -22,6 +22,10 @@ data class AgentSpec(
      *  lists the JSON call format for the specific tools it needs —
      *  drastically cuts the prefix on small-context models. */
     @SerialName("skip_global_tool_addendum") val skipGlobalToolAddendum: Boolean = false,
+    /** Speech mode: when true, the agent reads each reply aloud via on-device
+     *  TTS (requires the voice model — Settings → Voice). Per-agent override of
+     *  the global "speak replies" toggle. */
+    @SerialName("speaks_replies") val speaksReplies: Boolean = false,
     /** Starter prompts shown as tappable chips when a chat is empty. */
     val examples: List<String> = emptyList(),
 )

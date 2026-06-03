@@ -78,6 +78,8 @@ class ChatViewModel @Inject constructor(
     private var currentUsesTools: Boolean = false
     /** Mirrors AgentSpec.skipGlobalToolAddendum for the currently-active session. */
     private var currentSkipGlobalToolAddendum: Boolean = false
+    /** Mirrors AgentSpec.speaksReplies — when true, this agent reads replies aloud. */
+    private var currentSpeaksReplies: Boolean = false
 
     private val _uiState = MutableStateFlow(ChatUiState())
     val uiState: StateFlow<ChatUiState> = _uiState.asStateFlow()
@@ -106,6 +108,7 @@ class ChatViewModel @Inject constructor(
         systemPrompt: String,
         usesTools: Boolean = false,
         skipGlobalToolAddendum: Boolean = false,
+        speaksReplies: Boolean = false,
         context: String = "",
         sessionId: String = "",
     ) {
@@ -122,6 +125,7 @@ class ChatViewModel @Inject constructor(
         currentSystemPrompt = systemPrompt
         currentUsesTools = usesTools
         currentSkipGlobalToolAddendum = skipGlobalToolAddendum
+        currentSpeaksReplies = speaksReplies
 
         // Clear UI synchronously before any I/O so old messages never flash.
         _uiState.value = ChatUiState(messages = emptyList(), title = titles[key])
@@ -415,7 +419,8 @@ class ChatViewModel @Inject constructor(
         // In hands-free voice mode the VoiceAssistant speaks the reply itself —
         // skip here to avoid double audio.
         if (voiceAssistant.phase.value != com.privateai.gallery.voice.VoiceAssistant.Phase.IDLE) return
-        if (!voicePrefs.speakReplies.value || !ttsModels.isReady()) return
+        // Speak when the global toggle is on OR this agent has speech mode on.
+        if (!(voicePrefs.speakReplies.value || currentSpeaksReplies) || !ttsModels.isReady()) return
         val spoken = content
             .replace(Regex("```[\\s\\S]*?```"), " code block. ")
             .replace(Regex("<[^>]+>"), " ")

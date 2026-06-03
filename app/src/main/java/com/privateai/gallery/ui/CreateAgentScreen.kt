@@ -106,6 +106,7 @@ fun CreateAgentScreen(
     var description by remember { mutableStateOf(editingAgent?.description ?: "") }
     var systemPrompt by remember { mutableStateOf(editingAgent?.systemPrompt ?: "") }
     var usesTools by remember { mutableStateOf(editingAgent?.usesTools ?: false) }
+    var speaksReplies by remember { mutableStateOf(editingAgent?.speaksReplies ?: false) }
     val examples = remember {
         mutableStateListOf<String>().also { list ->
             editingAgent?.examples?.forEach { list.add(it) }
@@ -175,6 +176,7 @@ fun CreateAgentScreen(
                                 systemPrompt = systemPrompt.trim(),
                                 hasKnowledge = willHaveKnowledge,
                                 usesTools = usesTools,
+                                speaksReplies = speaksReplies,
                                 examples = examples.filter { it.isNotBlank() }.map { it.trim() },
                             )
                             val textToSave = when {
@@ -409,6 +411,49 @@ fun CreateAgentScreen(
                             HorizontalDivider(color = KnitTheme.colors.borderDefault)
                             Text(
                                 "The full tool reference is automatically added to this agent's system prompt — no extra setup needed. The agent can fetch web pages, read/write files, check weather, look up stocks, search Wikipedia, set alarms, search contacts, and more.",
+                                style = KnitTheme.typography.caption,
+                                color = KnitTheme.colors.smoke,
+                                modifier = Modifier.padding(vertical = 10.dp),
+                            )
+                        }
+                    }
+                }
+
+                SectionHeader("SPEECH")
+
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(KnitTheme.radius.md),
+                    colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.surfaceWhite),
+                    border = BorderStroke(0.5.dp, KnitTheme.colors.borderDefault),
+                    elevation = CardDefaults.cardElevation(0.dp),
+                ) {
+                    Column(modifier = Modifier.padding(horizontal = 14.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Talk back (speech mode)", style = KnitTheme.typography.body, color = KnitTheme.colors.ink)
+                                Text(
+                                    "This agent reads each reply aloud with the on-device voice.",
+                                    style = KnitTheme.typography.caption,
+                                    color = KnitTheme.colors.smoke,
+                                )
+                            }
+                            Switch(
+                                checked = speaksReplies,
+                                onCheckedChange = { speaksReplies = it },
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = KnitTheme.colors.surfaceWhite,
+                                    checkedTrackColor = KnitTheme.colors.brandPrimary,
+                                ),
+                            )
+                        }
+                        if (speaksReplies) {
+                            HorizontalDivider(color = KnitTheme.colors.borderDefault)
+                            Text(
+                                "Needs the voice model — download it once in Settings → Voice (Text-to-speech). Without it, replies stay text-only.",
                                 style = KnitTheme.typography.caption,
                                 color = KnitTheme.colors.smoke,
                                 modifier = Modifier.padding(vertical = 10.dp),
