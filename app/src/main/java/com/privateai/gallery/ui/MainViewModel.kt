@@ -51,7 +51,13 @@ sealed interface AppState {
     data object CheckingModel : AppState
     /** First-launch welcome sequence — shown once, before the model picker. */
     data object Onboarding : AppState
-    data class ChoosingModel(val models: List<ModelSpec>, val downloadedIds: Set<String>) : AppState
+    data class ChoosingModel(
+        val models: List<ModelSpec>,
+        val downloadedIds: Set<String>,
+        /** Non-null when we bounced back here after a model failed to load,
+         *  so the picker can show why before the user picks another. */
+        val errorMessage: String? = null,
+    ) : AppState
     data class Downloading(val percent: Int, val downloadedBytes: Long, val totalBytes: Long) : AppState
     data object LoadingModel : AppState
     /** Bottom-nav tab shell. The current tab decides what fills the body. */
@@ -751,7 +757,17 @@ class MainViewModel @Inject constructor(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            _state.value = AppState.Error(e.message ?: "Couldn't load the model. Try a smaller one.")
+            // Loading failed (corrupt/unsupported file, OOM, wrong format). Bounce
+            // back to the model picker so the user can choose a different model,
+            // and forget this selection so we don't auto-retry the broken one on
+            // next launch (which would trap them in a load→fail loop).
+            modelSpec = null
+            prefs.edit().remove("selected_model_id").apply()
+            val why = e.message?.takeIf { it.isNotBlank() } ?: "Couldn't load that model."
+            _state.value = AppState.ChoosingModel(
+                availableModels(), downloadedIds(),
+                errorMessage = "$why  Pick a different model.",
+            )
         }
     }
 

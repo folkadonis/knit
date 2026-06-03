@@ -1300,6 +1300,22 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         SectionHeader(overline = "ON THIS DEVICE", title = "Pick a model")
+        // Shown when we bounced back here because a model failed to load.
+        state.errorMessage?.let { msg ->
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(KnitTheme.radius.md),
+                colors = CardDefaults.cardColors(containerColor = KnitTheme.colors.dangerBg),
+                elevation = CardDefaults.cardElevation(0.dp),
+            ) {
+                Text(
+                    msg,
+                    style = KnitTheme.typography.body,
+                    color = KnitTheme.colors.danger,
+                    modifier = Modifier.padding(14.dp),
+                )
+            }
+        }
         state.models.forEach { spec ->
             ModelCard(
                 spec = spec,

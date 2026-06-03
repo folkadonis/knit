@@ -1,21 +1,6 @@
 {
   "models": [
     {
-      "model_id": "fastvlm-0.5b-vision-litertlm",
-      "display_name": "FastVLM 0.5B (LiteRT) [diagnostic]",
-      "family": "qwen",
-      "parameters_b": 0.5,
-      "quantization": "INT8",
-      "download_url": "https://huggingface.co/litert-community/FastVLM-0.5B/resolve/main/FastVLM-0.5B.litertlm",
-      "file_size_bytes": 1156349952,
-      "context_length": 4096,
-      "checksum_sha256": "",
-      "min_ram_gb": 5.0,
-      "license": "Apple-AMLR",
-      "format": "task",
-      "vision": false
-    },
-    {
       "model_id": "smollm-135m-instruct-task-q8",
       "display_name": "SmolLM 135M Instruct (LiteRT)",
       "family": "smollm",
