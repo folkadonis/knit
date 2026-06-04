@@ -241,11 +241,12 @@ class MainViewModel @Inject constructor(
         }
     }
 
-    /** Activates an agent and opens its most recent session (or an empty one).
-     *  Persists the selection so a later launch auto-resumes here. */
+    /** Activates an agent and ALWAYS opens a fresh, empty chat. Past chats stay
+     *  in the Chats tab (reopen them via [openChat] on purpose). A non-empty
+     *  sessionId tells the chat screen to skip resume and start clean. */
     fun selectAgent(agent: AgentSpec) {
         prefs.edit().putString(KEY_SELECTED_AGENT, agent.agentId).apply()
-        _state.value = AppState.Chatting(agent, sessionId = "")
+        _state.value = AppState.Chatting(agent, sessionId = java.util.UUID.randomUUID().toString())
     }
 
     /** Opens the detail page for an agent. Tap "Chat" on that screen to enter chat. */
@@ -764,13 +765,14 @@ class MainViewModel @Inject constructor(
                 backend.load(mlcPath, spec.contextLength)
             }
             loadedModel.family = spec.family
-            // Auto-resume the last-used agent if one is persisted and still
-            // present; first-time users (or anyone who explicitly backed out
-            // via the chat's Agents button) get the picker.
+            // Re-open the last-used agent if one is persisted and still present,
+            // but in a FRESH chat (a new session id) — never the old thread. Past
+            // chats live in the Chats tab. First-time users (or anyone who backed
+            // out via the chat's Agents button) get the picker.
             val savedAgentId = prefs.getString(KEY_SELECTED_AGENT, null)
             val savedAgent = savedAgentId?.let { id -> customAgentStore.agents.value.firstOrNull { it.agentId == id } }
             _state.value = if (savedAgent != null) {
-                AppState.Chatting(savedAgent)
+                AppState.Chatting(savedAgent, sessionId = java.util.UUID.randomUUID().toString())
             } else {
                 AppState.Tab(MainTab.Home)
             }
