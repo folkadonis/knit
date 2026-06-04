@@ -58,6 +58,10 @@ class DispatchingInferenceBackend @Inject constructor(
         stopMarkers: List<String>,
     ): Flow<String> = active.generate(prompt, params, stopMarkers)
 
+    override suspend fun resetSession() {
+        active.resetSession()
+    }
+
     override suspend fun unload() {
         active.unload()
     }

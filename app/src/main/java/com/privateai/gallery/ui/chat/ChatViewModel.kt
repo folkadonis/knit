@@ -124,6 +124,15 @@ class ChatViewModel @Inject constructor(
         _expandedArtifact.value = null
 
         val key = SessionKey(agentId, context, sessionId)
+        // When the conversation changes (different agent or a new chat), drop any
+        // backend-held conversation state so this session starts with no
+        // carried-over context. Stateful backends (LiteRT-LM) keep a KV cache
+        // between turns; without this, a new chat would inherit the previous
+        // one's history. Stateless backends (llama.cpp) treat it as a no-op.
+        val sessionChanged = current != key
+        if (sessionChanged) {
+            runCatching { backend.resetSession() }
+        }
         current = key
         currentSystemPrompt = systemPrompt
         currentUsesTools = usesTools

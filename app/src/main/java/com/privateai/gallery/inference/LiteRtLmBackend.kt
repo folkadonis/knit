@@ -187,6 +187,19 @@ class LiteRtLmBackend @Inject constructor(
         }
     }.flowOn(Dispatchers.IO)
 
+    override suspend fun resetSession() {
+        // Drop the Conversation (and its KV cache) so the next generate() builds
+        // a brand-new one — no history from the previous chat carries over. The
+        // engine/model stay loaded; only the conversation is discarded.
+        withContext(Dispatchers.IO) {
+            try { conversation?.close() } catch (_: Throwable) {}
+            conversation = null
+            cachedSystemPrompt = ""
+            cachedParams = null
+            pendingImage = null
+        }
+    }
+
     override suspend fun unload() {
         withContext(Dispatchers.IO) { doUnload() }
     }
