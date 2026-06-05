@@ -152,10 +152,23 @@ class LiteRtLmBackend @Inject constructor(
             Log.i(TAG, "Conversation recreated (system ${system.length} chars, temp ${params.temperature})")
         }
         val conv = conversation!!
+        // Enforce maxTokens here — unlike llama.cpp, the LiteRT Conversation API
+        // has no per-response token limit, so a model that doesn't stop would
+        // ramble until the whole context fills (very slow). Bound it by output
+        // size (~4 chars/token) and cancel once exceeded.
+        val charBudget = params.maxTokens * 4
+        var emittedChars = 0
         val callback = object : MessageCallback {
             override fun onMessage(message: Message) {
                 val text = message.toString()
-                if (text.isNotEmpty()) trySend(text)
+                if (text.isNotEmpty()) {
+                    trySend(text)
+                    emittedChars += text.length
+                    if (emittedChars >= charBudget) {
+                        try { conv.cancelProcess() } catch (_: Throwable) {}
+                        close()
+                    }
+                }
             }
 
             override fun onDone() {
