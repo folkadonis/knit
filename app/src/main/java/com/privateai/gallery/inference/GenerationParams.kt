@@ -16,7 +16,11 @@ data class GenerationParams(
     val temperature: Float = 0.7f,
     val topK: Int = 40,
     val topP: Float = 0.95f,
-    val maxTokens: Int = 2048,
+    // 512 is plenty for a chat reply and bounds worst-case latency on CPU: a
+    // model that doesn't emit its end-of-turn token would otherwise ramble to
+    // the cap (at ~10 tok/s, 2048 tokens ≈ 200s). Raise it in Settings if you
+    // genuinely need long outputs.
+    val maxTokens: Int = 512,
     val repeatPenalty: Float = 1.1f,
 ) {
     companion object {

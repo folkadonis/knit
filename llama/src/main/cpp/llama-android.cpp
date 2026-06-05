@@ -138,8 +138,13 @@ Java_android_llama_cpp_LLamaAndroid_new_1context(JNIEnv *env, jobject, jlong jmo
         return 0;
     }
 
-    int n_threads = std::max(1, std::min(8, (int) sysconf(_SC_NPROCESSORS_ONLN) - 2));
-    LOGi("Using %d threads, n_ctx=%d", n_threads, n_ctx);
+    // On big.LITTLE phones, spilling work onto the slow efficiency cores drags
+    // throughput down (every decode step waits on the slowest thread). Using
+    // roughly the performance-core count (~half the cores) is faster than using
+    // them all. Clamp to [2, 6].
+    const int n_cpu = (int) sysconf(_SC_NPROCESSORS_ONLN);
+    int n_threads = std::max(2, std::min(6, n_cpu / 2));
+    LOGi("Using %d threads (of %d cpus), n_ctx=%d", n_threads, n_cpu, n_ctx);
 
     llama_context_params ctx_params = llama_context_default_params();
 
@@ -462,7 +467,8 @@ Java_android_llama_cpp_LLamaAndroid_completion_1loop(
     jstring new_token = nullptr;
     if (is_valid_utf8(cached_token_chars.c_str())) {
         new_token = env->NewStringUTF(cached_token_chars.c_str());
-        LOGi("cached: %s, new_token_chars: `%s`, id: %d", cached_token_chars.c_str(), new_token_chars.c_str(), new_token_id);
+        // NOTE: do NOT log per-token here — __android_log_print on every token
+        // measurably slows generation. Keep this hot path free of logging.
         cached_token_chars.clear();
     } else {
         new_token = env->NewStringUTF("");

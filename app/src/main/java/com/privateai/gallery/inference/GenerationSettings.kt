@@ -53,6 +53,17 @@ class GenerationSettings @Inject constructor(
 
     private fun load(): GenerationParams {
         val d = GenerationParams.DEFAULT
+        // One-time migration: early builds defaulted maxTokens to 2048, which let
+        // models ramble for ~200s on CPU. Pull any old stored value down to the
+        // new sensible default once (the user can still raise it in Settings).
+        if (prefs.getInt(K_VERSION, 0) < 1) {
+            val storedMax = prefs.getInt(K_MAXTOK, d.maxTokens)
+            if (storedMax > 1024) {
+                prefs.edit().putInt(K_MAXTOK, d.maxTokens).putInt(K_VERSION, 1).apply()
+            } else {
+                prefs.edit().putInt(K_VERSION, 1).apply()
+            }
+        }
         return GenerationParams(
             temperature = prefs.getFloat(K_TEMP, d.temperature),
             topK = prefs.getInt(K_TOPK, d.topK),
@@ -68,5 +79,6 @@ class GenerationSettings @Inject constructor(
         const val K_TOPP = "top_p"
         const val K_MAXTOK = "max_tokens"
         const val K_PENALTY = "repeat_penalty"
+        const val K_VERSION = "settings_version"
     }
 }
