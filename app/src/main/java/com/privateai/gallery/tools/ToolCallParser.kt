@@ -13,10 +13,17 @@ import kotlinx.serialization.json.jsonPrimitive
  *     {"tool":"<name>","args":{...}}
  *   on its own. Nothing else around it.
  *
- * Parser tolerates surrounding whitespace and one common slip — the model
- * wrapping the JSON in a ```json fence. Returns null if no valid call is found.
+ * Parser tolerates:
+ *  - Surrounding whitespace and one common slip — the model wrapping in a ```json fence.
+ *  - DeepSeek-R1 style <think>…</think> blocks before the call.
+ *  - Explicit <tool_call>…</tool_call> tag form (open or unclosed/truncated).
+ *  - Truncated / unclosed JSON (balanceBraces closes missing `}`s).
+ *  - Key-name variants: tool|name|function for the tool name; args|arguments|parameters for args.
+ *  - Tool-name aliases (e.g. "listunread" → "gmail.list_unread").
  *
- * A "valid" call has a string `tool` field and an object `args` field.
+ * Returns null if no valid call is found.
+ *
+ * A "valid" call has a string tool-name field and an object args field.
  */
 object ToolCallParser {
 
@@ -25,30 +32,82 @@ object ToolCallParser {
     private val json = Json { ignoreUnknownKeys = true }
     private val fence = Regex("^```(?:json)?\\s*|\\s*```$", RegexOption.MULTILINE)
 
+    // DeepSeek-R1 style reasoning blocks.
+    private val thinkRe = Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE)
+
+    // Closed tag form: <tool_call>{…}</tool_call>
+    private val toolCallTagRe = Regex("<tool_call>([\\s\\S]*?)</tool_call>", RegexOption.IGNORE_CASE)
+
+    // Common model name-variants → our canonical tool names. Misses fall through
+    // unchanged (dispatch then suggests near-matches).
+    private val nameAliases = mapOf(
+        "listunread" to "gmail.list_unread",
+        "list_unread" to "gmail.list_unread",
+        "setpriority" to "gmail.set_priority",
+        "set_priority" to "gmail.set_priority",
+        "createdraft" to "gmail.create_draft",
+        "create_draft" to "gmail.create_draft",
+        "senddraft" to "gmail.send_draft",
+        "readsms" to "sms.read_transactions",
+        "calendarread" to "calendar_read",
+        "websearch" to "web_search",
+        "search" to "web_search",
+    )
+
+    private fun canonicalName(name: String): String =
+        nameAliases[name.lowercase().replace(".", "").replace("-", "")] ?: name
+
     fun parse(rawOutput: String): Call? {
-        val cleaned = rawOutput.replace(fence, "").trim()
-        val candidate = extractJsonObject(cleaned) ?: return null
-        // Try strict first, then a leniency pass for common small-model slips.
-        return tryDecode(candidate) ?: tryDecode(repair(candidate))
+        // Strip DeepSeek-R1 style reasoning so it doesn't shadow the call.
+        val noThink = rawOutput.replace(thinkRe, "").trim()
+
+        // Prefer an explicit closed <tool_call>…</tool_call> tag if present.
+        val tagInner = toolCallTagRe.find(noThink)?.groupValues?.get(1)?.trim()
+
+        // If no closed tag, look for an unclosed <tool_call>{ — truncated output.
+        val unclosed = if (tagInner == null) {
+            Regex("<tool_call>\\s*(\\{[\\s\\S]*)", RegexOption.IGNORE_CASE)
+                .find(noThink)?.groupValues?.get(1)?.trim()
+        } else null
+
+        val source = tagInner ?: unclosed ?: noThink
+
+        val cleaned = source.replace(fence, "").trim()
+
+        // Try to extract a balanced JSON object; fall back to balancing braces.
+        val candidate0 = extractJsonObject(cleaned)
+            ?: cleaned.indexOf('{').takeIf { it >= 0 }?.let { balanceBraces(cleaned.substring(it)) }
+            ?: return null
+
+        // If candidate0 is not itself balanced yet, balance it once more.
+        val candidate = if (extractJsonObject(candidate0) != null) candidate0 else balanceBraces(candidate0)
+
+        return tryDecode(candidate)
+            ?: tryDecode(repair(candidate))
+            ?: tryDecode(repair(balanceBraces(candidate)))
     }
 
     /**
      * True if the model's reply *looks* like it was attempting a tool call
-     * (starts with `{` or a ```json fence) but couldn't be parsed. Used by
-     * the chat layer to distinguish "malformed tool call worth retrying"
-     * from "ordinary text reply that happens to mention a brace".
+     * (starts with `{`, a ```json fence, a <think> block, or a <tool_call> tag)
+     * but couldn't be parsed. Used by the chat layer to distinguish
+     * "malformed tool call worth retrying" from "ordinary text reply".
      */
     fun looksLikeBrokenToolCall(rawOutput: String): Boolean {
-        val cleaned = rawOutput.replace(fence, "").trim()
-        if (!cleaned.startsWith("{")) return false
+        val noThink = rawOutput.replace(thinkRe, "").trim()
+        val hasTag = toolCallTagRe.containsMatchIn(noThink)
+        val cleaned = noThink.replace(fence, "").trim()
+        if (!hasTag && !cleaned.startsWith("{")) return false
         return parse(rawOutput) == null
     }
 
     private fun tryDecode(candidate: String): Call? = try {
         val obj = json.decodeFromString(JsonObject.serializer(), candidate)
-        val name = obj["tool"]?.jsonPrimitive?.content
-        val args = obj["args"]?.jsonObject
-        if (name != null && args != null) Call(name, args) else null
+        val rawName = obj["tool"]?.jsonPrimitive?.content
+            ?: obj["name"]?.jsonPrimitive?.content
+            ?: obj["function"]?.jsonPrimitive?.content
+        val args = (obj["args"] ?: obj["arguments"] ?: obj["parameters"])?.jsonObject
+        if (rawName != null && args != null) Call(canonicalName(rawName), args) else null
     } catch (e: Exception) {
         null
     }
@@ -89,5 +148,22 @@ object ToolCallParser {
             }
         }
         return null
+    }
+
+    /**
+     * Closes any unclosed `{` braces in [input] by appending the right number
+     * of `}` chars. Used to recover tool calls that were cut off mid-stream.
+     */
+    private fun balanceBraces(input: String): String {
+        var depth = 0; var inString = false; var escaped = false
+        for (c in input) {
+            if (escaped) { escaped = false; continue }
+            if (c == '\\' && inString) { escaped = true; continue }
+            if (c == '"') { inString = !inString; continue }
+            if (!inString) { if (c == '{') depth++ else if (c == '}') depth-- }
+        }
+        val sb = StringBuilder(input)
+        while (depth > 0) { sb.append('}'); depth-- }
+        return sb.toString()
     }
 }

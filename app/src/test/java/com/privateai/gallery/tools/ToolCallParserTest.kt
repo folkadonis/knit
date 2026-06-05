@@ -41,4 +41,56 @@ class ToolCallParserTest {
         val raw = """{"tool":"calculator","args":{"expression":"1+1"}}."""
         assertThat(ToolCallParser.parse(raw)).isNotNull()
     }
+
+    // --- Task 6: think-strip, tag form, bare JSON ---
+
+    @Test
+    fun `parses bare json on a line`() {
+        val c = ToolCallParser.parse("""{"tool":"time.now","args":{}}""")
+        assertThat(c).isNotNull()
+        assertThat(c!!.tool).isEqualTo("time.now")
+    }
+
+    @Test
+    fun `parses tool_call tag form`() {
+        val c = ToolCallParser.parse("""sure!<tool_call>{"tool":"weather","args":{"city":"Chennai"}}</tool_call>""")
+        assertThat(c).isNotNull()
+        assertThat(c!!.tool).isEqualTo("weather")
+        assertThat(c.args["city"]!!.jsonPrimitive.content).isEqualTo("Chennai")
+    }
+
+    @Test
+    fun `strips think block before the call`() {
+        val raw = "<think>The user wants the time. I should call time.now.</think>\n" +
+            """{"tool":"time.now","args":{}}"""
+        val c = ToolCallParser.parse(raw)
+        assertThat(c).isNotNull()
+        assertThat(c!!.tool).isEqualTo("time.now")
+    }
+
+    // --- Task 7: truncated repair, key variants, name aliases ---
+
+    @Test
+    fun `repairs an unclosed truncated tool_call`() {
+        // Model ran out of tokens: tag not closed, JSON missing braces.
+        val raw = """<tool_call>{"tool":"weather","args":{"city":"Chennai""""
+        val c = ToolCallParser.parse(raw)
+        assertThat(c).isNotNull()
+        assertThat(c!!.tool).isEqualTo("weather")
+        assertThat(c.args["city"]!!.jsonPrimitive.content).isEqualTo("Chennai")
+    }
+
+    @Test
+    fun `accepts name and parameters key variants`() {
+        val c = ToolCallParser.parse("""{"name":"time.now","parameters":{}}""")
+        assertThat(c).isNotNull()
+        assertThat(c!!.tool).isEqualTo("time.now")
+    }
+
+    @Test
+    fun `maps a tool-name alias to canonical`() {
+        val c = ToolCallParser.parse("""{"tool":"listunread","args":{"max":5}}""")
+        assertThat(c).isNotNull()
+        assertThat(c!!.tool).isEqualTo("gmail.list_unread")
+    }
 }
