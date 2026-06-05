@@ -39,6 +39,7 @@ data class Tool(
     val description: String,
     val example: String,
     val execute: suspend (JsonObject) -> JsonObject,
+    val schema: ToolSchema = ToolSchema.EMPTY,
 )
 
 /** Dispatcher for tool calls. Interface so unit tests can stub. */
@@ -156,8 +157,15 @@ class RealToolRegistry @Inject constructor(
                 "unknown tool: $name. Use one of the tools listed in your instructions."
             put("error", JsonPrimitive(hint))
         }
+        // Validate/coerce args when the tool declares a schema (no schema = skip).
+        val effectiveArgs = if (tool.schema.args.isEmpty()) {
+            args
+        } else when (val r = tool.schema.validateAndCoerce(args)) {
+            is CoerceResult.Ok -> r.args
+            is CoerceResult.Invalid -> return invalidArgsError(name, r.problems, tool.schema)
+        }
         return try {
-            tool.execute(args)
+            tool.execute(effectiveArgs)
         } catch (e: Exception) {
             buildJsonObject { put("error", JsonPrimitive(e.message ?: "tool failed")) }
         }
