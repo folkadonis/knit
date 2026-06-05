@@ -16,6 +16,21 @@ class ToolSchemaTest {
         (r as CoerceResult.Ok).args
 
     @Test
+    fun `coerces a whole-number float string to int`() {
+        // Models sometimes emit "365.0" where an int is expected (e.g. SMS days).
+        val schema = ToolSchema(listOf(ArgSpec("days", ArgType.INT)))
+        val args = ok(schema.validateAndCoerce(buildJsonObject { put("days", JsonPrimitive("365.0")) }))
+        assertThat(args["days"]!!.jsonPrimitive.int).isEqualTo(365)
+    }
+
+    @Test
+    fun `rejects a non-whole float where int is required`() {
+        val schema = ToolSchema(listOf(ArgSpec("days", ArgType.INT)))
+        val r = schema.validateAndCoerce(buildJsonObject { put("days", JsonPrimitive("365.7")) })
+        assertThat(r).isInstanceOf(CoerceResult.Invalid::class.java)
+    }
+
+    @Test
     fun `coerces string-typed numbers and bools to typed json`() {
         val schema = ToolSchema(listOf(
             ArgSpec("days", ArgType.INT, required = true),
