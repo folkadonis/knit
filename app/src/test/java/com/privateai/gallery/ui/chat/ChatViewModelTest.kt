@@ -1,15 +1,23 @@
 package com.privateai.gallery.ui.chat
 
 import com.google.common.truth.Truth.assertThat
+import com.privateai.gallery.data.ConversationSearchResult
 import com.privateai.gallery.data.ConversationStore
+import com.privateai.gallery.data.ConversationSummary
 import com.privateai.gallery.data.StoredTurn
+import com.privateai.gallery.inference.GenerationSettings
 import com.privateai.gallery.inference.InferenceBackend
 import com.privateai.gallery.inference.LoadedModelState
 import com.privateai.gallery.rag.KnowledgeAugmenter
 import com.privateai.gallery.tools.CloudToolsAccess
 import com.privateai.gallery.tools.ToolRegistry
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
+import com.privateai.gallery.voice.SttModelStore
+import com.privateai.gallery.voice.TtsModelStore
+import com.privateai.gallery.voice.VadModelStore
+import com.privateai.gallery.voice.VoiceAssistant
+import com.privateai.gallery.voice.VoicePrefs
+import com.privateai.gallery.voice.VoiceSynthesizer
+import com.privateai.gallery.voice.VoiceTranscriber
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -20,10 +28,18 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonObject
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(manifest = Config.NONE, sdk = [33])
 class ChatViewModelTest {
     private val fakeBackend = object : InferenceBackend {
         override suspend fun load(modelPath: String, contextLength: Int) {}
@@ -72,8 +88,8 @@ class ChatViewModelTest {
             turns.getOrPut(Triple(agentId, contextKey, sessionId)) { mutableListOf() }
                 .add(StoredTurn(role, content, latencyMs, tokens))
         }
-        override suspend fun allConversations() = emptyList<com.privateai.gallery.data.ConversationSummary>()
-        override fun observeConversations() = kotlinx.coroutines.flow.flowOf(emptyList<com.privateai.gallery.data.ConversationSummary>())
+        override suspend fun allConversations() = emptyList<ConversationSummary>()
+        override fun observeConversations() = flowOf(emptyList<ConversationSummary>())
         override suspend fun mostRecentSession(agentId: String, contextKey: String) = null
         override suspend fun setTitle(agentId: String, contextKey: String, sessionId: String, title: String) {
             // No-op: tests don't exercise titles directly.
@@ -85,12 +101,31 @@ class ChatViewModelTest {
             turns[Triple(agentId, contextKey, sessionId)]?.let { if (it.isNotEmpty()) it.removeAt(it.size - 1) }
         }
         override suspend fun clearAll() { turns.clear() }
+        override suspend fun deleteOrphanedSessions(knownIds: Set<String>) { /* no-op */ }
+        override suspend fun searchConversations(query: String, limit: Int) = emptyList<ConversationSearchResult>()
+    }
+
+    /** Builds a ChatViewModel with real-enough voice stubs using Robolectric context. */
+    private fun makeVm(store: ConversationStore = FakeStore()): ChatViewModel {
+        val ctx = RuntimeEnvironment.getApplication()
+        val voicePrefs = VoicePrefs(ctx)
+        val ttsModels = TtsModelStore(ctx)
+        val synthesizer = VoiceSynthesizer()
+        val vadModels = VadModelStore(ctx)
+        val sttModels = SttModelStore(ctx)
+        val transcriber = VoiceTranscriber()
+        val voiceAssistant = VoiceAssistant(vadModels, sttModels, ttsModels, transcriber, synthesizer)
+        val generationSettings = GenerationSettings(ctx)
+        return ChatViewModel(
+            fakeBackend, store, noopKnowledge, modelState, noopTools, noopCloud,
+            voicePrefs, ttsModels, synthesizer, voiceAssistant, generationSettings,
+        )
     }
 
     @BeforeTest fun setup() { Dispatchers.setMain(kotlinx.coroutines.test.StandardTestDispatcher()) }
 
     @Test fun `accumulates streamed tokens into the assistant message`() = runTest {
-        val vm = ChatViewModel(fakeBackend, FakeStore(), noopKnowledge, modelState, noopTools, noopCloud)
+        val vm = makeVm()
         vm.setAgent(agentId = "test", systemPrompt = "You are a test.")
         vm.send("hi")
         advanceUntilIdle()
@@ -100,7 +135,7 @@ class ChatViewModelTest {
     }
 
     @Test fun `histories are isolated per agent`() = runTest {
-        val vm = ChatViewModel(fakeBackend, FakeStore(), noopKnowledge, modelState, noopTools, noopCloud)
+        val vm = makeVm()
         vm.setAgent("a", "prompt-a")
         vm.send("hello a")
         advanceUntilIdle()
@@ -117,13 +152,13 @@ class ChatViewModelTest {
 
     @Test fun `persists user and assistant turns and restores them on a fresh viewmodel`() = runTest {
         val store = FakeStore()
-        val vm1 = ChatViewModel(fakeBackend, store, noopKnowledge, modelState, noopTools, noopCloud)
+        val vm1 = makeVm(store)
         vm1.setAgent("a", "prompt-a")
         vm1.send("hi")
         advanceUntilIdle()
 
         // Simulate process restart: brand new ChatViewModel against the same store.
-        val vm2 = ChatViewModel(fakeBackend, store, noopKnowledge, modelState, noopTools, noopCloud)
+        val vm2 = makeVm(store)
         vm2.setAgent("a", "prompt-a")
         advanceUntilIdle()
 
@@ -137,7 +172,7 @@ class ChatViewModelTest {
 
     @Test fun `clearAll wipes the store`() = runTest {
         val store = FakeStore()
-        val vm = ChatViewModel(fakeBackend, store, noopKnowledge, modelState, noopTools, noopCloud)
+        val vm = makeVm(store)
         vm.setAgent("a", "prompt-a")
         vm.send("hi")
         advanceUntilIdle()
@@ -149,7 +184,7 @@ class ChatViewModelTest {
     }
 
     @Test fun `same agent with different contexts keeps separate threads`() = runTest {
-        val vm = ChatViewModel(fakeBackend, FakeStore(), noopKnowledge, modelState, noopTools, noopCloud)
+        val vm = makeVm()
         vm.setAgent(agentId = "doc-agent", systemPrompt = "p", context = "doc-A")
         vm.send("about A")
         advanceUntilIdle()
