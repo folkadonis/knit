@@ -93,4 +93,27 @@ class ToolCallParserTest {
         assertThat(c).isNotNull()
         assertThat(c!!.tool).isEqualTo("gmail.list_unread")
     }
+
+    @Test
+    fun `maps underscore short forms to canonical`() {
+        assertThat(ToolCallParser.parse("""{"tool":"send_draft","args":{"draft_id":"r1"}}""")!!.tool)
+            .isEqualTo("gmail.send_draft")
+        assertThat(ToolCallParser.parse("""{"tool":"read_transactions","args":{"days":365}}""")!!.tool)
+            .isEqualTo("sms.read_transactions")
+        assertThat(ToolCallParser.parse("""{"tool":"calendar_read","args":{}}""")!!.tool)
+            .isEqualTo("calendar_read")
+    }
+
+    @Test
+    fun `accepts function and arguments key variants`() {
+        val c = ToolCallParser.parse("""{"function":"time.now","arguments":{}}""")
+        assertThat(c).isNotNull()
+        assertThat(c!!.tool).isEqualTo("time.now")
+    }
+
+    @Test
+    fun `looksLikeBrokenToolCall true for unparseable tag, false for prose`() {
+        assertThat(ToolCallParser.looksLikeBrokenToolCall("<tool_call>not json</tool_call>")).isTrue()
+        assertThat(ToolCallParser.looksLikeBrokenToolCall("Here is your answer — no tools needed.")).isFalse()
+    }
 }

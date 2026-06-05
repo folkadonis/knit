@@ -40,22 +40,23 @@ object ToolCallParser {
 
     // Common model name-variants → our canonical tool names. Misses fall through
     // unchanged (dispatch then suggests near-matches).
+    // Keys are normalized (lowercase, no separators) so every short form — with or
+    // without dots/underscores/hyphens — maps to the canonical tool name. The full
+    // canonical names already dispatch directly, so they need no entry here.
     private val nameAliases = mapOf(
         "listunread" to "gmail.list_unread",
-        "list_unread" to "gmail.list_unread",
         "setpriority" to "gmail.set_priority",
-        "set_priority" to "gmail.set_priority",
         "createdraft" to "gmail.create_draft",
-        "create_draft" to "gmail.create_draft",
         "senddraft" to "gmail.send_draft",
         "readsms" to "sms.read_transactions",
+        "readtransactions" to "sms.read_transactions",
         "calendarread" to "calendar_read",
         "websearch" to "web_search",
         "search" to "web_search",
     )
 
     private fun canonicalName(name: String): String =
-        nameAliases[name.lowercase().replace(".", "").replace("-", "")] ?: name
+        nameAliases[name.lowercase().replace(".", "").replace("-", "").replace("_", "")] ?: name
 
     fun parse(rawOutput: String): Call? {
         // Strip DeepSeek-R1 style reasoning so it doesn't shadow the call.
