@@ -119,7 +119,7 @@ class LiteRtLmBackend @Inject constructor(
         // catches the obvious wins like "agent system prompt is bigger than
         // the model's whole context window". We reserve 25% of the window
         // for the assistant's reply.
-        val estTokens = (system.length + userText.length) / 4
+        val estTokens = ContextBudgeter.estimateTokens(system) + ContextBudgeter.estimateTokens(userText)
         val budget = (maxContextTokens * 0.75).toInt()
         if (estTokens > budget) {
             val msg = "This model's context window (${maxContextTokens} tokens) is too small for this agent." +
