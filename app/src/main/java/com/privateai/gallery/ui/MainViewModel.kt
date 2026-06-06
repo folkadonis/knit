@@ -765,6 +765,9 @@ class MainViewModel @Inject constructor(
                 backend.load(mlcPath, spec.contextLength)
             }
             loadedModel.family = spec.family
+            // Matches llama.cpp's effective context cap (coerceIn 512..8192); LiteRT
+            // also coerces to >=1024. The ContextBudgeter trims prompts to this.
+            loadedModel.contextTokens = spec.contextLength.coerceIn(512, 8192)
             // Re-open the last-used agent if one is persisted and still present,
             // but in a FRESH chat (a new session id) — never the old thread. Past
             // chats live in the Chats tab. First-time users (or anyone who backed

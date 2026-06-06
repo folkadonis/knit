@@ -16,4 +16,9 @@ import javax.inject.Singleton
 class LoadedModelState @Inject constructor() {
     @Volatile
     var family: String = "qwen"
+
+    /** The loaded model's effective context window in tokens. Used by the
+     *  ContextBudgeter to trim prompts. Set by MainViewModel on load. */
+    @Volatile
+    var contextTokens: Int = 4096
 }
