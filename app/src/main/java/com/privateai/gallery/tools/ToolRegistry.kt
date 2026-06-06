@@ -42,6 +42,16 @@ data class Tool(
     val schema: ToolSchema = ToolSchema.EMPTY,
 )
 
+/**
+ * Renders prompt docs for the schema'd tools in [tools]. Tools without a schema
+ * are skipped (they keep their hand-written docs until schema'd). [compact] uses
+ * the ~one-line-per-tool form for small-context models. Wiring into the live
+ * agent addendum happens in Phase 2.
+ */
+fun generateToolDocs(tools: List<Tool>, compact: Boolean): String =
+    tools.filter { it.schema.args.isNotEmpty() }
+        .joinToString("\n") { it.schema.toPromptDoc(it.name, it.description, compact) }
+
 /** Dispatcher for tool calls. Interface so unit tests can stub. */
 interface ToolRegistry {
     suspend fun dispatch(name: String, args: JsonObject): JsonObject
@@ -213,6 +223,11 @@ class RealToolRegistry @Inject constructor(
     }
 
     fun parse(raw: String): JsonObject = json.decodeFromString(JsonObject.serializer(), raw)
+
+    /** Generated prompt docs for all schema'd tools (verbose or compact). Wired
+     *  into the live agent addendum in Phase 2. */
+    fun generatedToolDocs(compact: Boolean): String =
+        generateToolDocs(tools.values.toList(), compact)
 
     private companion object {
         val ALLOWED_TIME_RANGES = setOf("day", "month", "year")
