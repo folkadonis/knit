@@ -27,6 +27,10 @@ fun gmailListUnreadTool(gmail: GmailService): Tool = Tool(
         "Returns: {count, messages:[{id,from,email,subject,snippet}]}. " +
         "'email' is the sender's bare address — pass it straight to gmail.create_draft 'to'.",
     example = """{"tool":"gmail.list_unread","args":{"max":10}}""",
+    schema = ToolSchema(listOf(
+        ArgSpec("max", ArgType.INT, description = "1-25, default 10"),
+        ArgSpec("query", ArgType.STRING, description = "extra Gmail search filter"),
+    )),
     execute = { args ->
         val max = (args["max"]?.jsonPrimitive?.intOrNull ?: 10).coerceIn(1, 25)
         val extra = args["query"]?.jsonPrimitive?.contentOrNull?.trim().orEmpty()
@@ -57,6 +61,9 @@ fun gmailGetTool(gmail: GmailService): Tool = Tool(
         "Returns: {id, from, to, subject, date, body, threadId, messageIdHeader}. " +
         "Use this to read the email before categorizing or drafting a reply.",
     example = """{"tool":"gmail.get","args":{"id":"18d4f0a7c8a91234"}}""",
+    schema = ToolSchema(listOf(
+        ArgSpec("id", ArgType.STRING, required = true, description = "message id"),
+    )),
     execute = { args ->
         val id = args["id"]?.jsonPrimitive?.contentOrNull
             ?: throw IllegalArgumentException("missing 'id'")
@@ -81,6 +88,10 @@ fun gmailSetPriorityTool(gmail: GmailService): Tool = Tool(
         "OR ids (array of message ids — label them all in one call). Creates the labels on first use. " +
         "Prefer the ids array to label every high (or every low) message in a single call.",
     example = """{"tool":"gmail.set_priority","args":{"ids":["18d4f0a7c8a91234","18d4f0b1c9a05678"],"priority":"high"}}""",
+    schema = ToolSchema(listOf(
+        ArgSpec("ids", ArgType.STRING_ARRAY, aliases = listOf("id"), description = "message ids"),
+        ArgSpec("priority", ArgType.ENUM, required = true, enumValues = listOf("high", "low", "none")),
+    )),
     execute = { args ->
         // Accept a single id or a batch of ids.
         val ids: List<String> = buildList {
@@ -120,6 +131,12 @@ fun gmailCreateDraftTool(gmail: GmailService): Tool = Tool(
         "are filled in automatically from the original message. Pass reply_to_id whenever replying. " +
         "Returns: {draft_id, to, subject}. Use gmail.send_draft afterwards to actually send (user confirms).",
     example = """{"tool":"gmail.create_draft","args":{"reply_to_id":"18d4f0a7c8a91234","body":"Hi Alice, ..."}}""",
+    schema = ToolSchema(listOf(
+        ArgSpec("body", ArgType.STRING, required = true),
+        ArgSpec("to", ArgType.STRING, description = "derived from reply_to_id if omitted"),
+        ArgSpec("subject", ArgType.STRING),
+        ArgSpec("reply_to_id", ArgType.STRING),
+    )),
     execute = { args ->
         val body = args["body"]?.jsonPrimitive?.contentOrNull
             ?: throw IllegalArgumentException("missing 'body'")
@@ -150,6 +167,12 @@ fun gmailSendDraftTool(gmail: GmailService, gate: SendConsentGate): Tool = Tool(
         "Returns: {sent: true, message_id} on approval, or {sent: false, reason:'cancelled'} if the user denied. " +
         "Use this only after gmail.create_draft and after explicit user intent to send.",
     example = """{"tool":"gmail.send_draft","args":{"draft_id":"r-1234","to":"alice@example.com","subject":"Re: Status","body":"Hi Alice, ..."}}""",
+    schema = ToolSchema(listOf(
+        ArgSpec("draft_id", ArgType.STRING, required = true),
+        ArgSpec("to", ArgType.STRING),
+        ArgSpec("subject", ArgType.STRING),
+        ArgSpec("body", ArgType.STRING),
+    )),
     execute = { args ->
         val draftId = args["draft_id"]?.jsonPrimitive?.contentOrNull
             ?: throw IllegalArgumentException("missing 'draft_id'")

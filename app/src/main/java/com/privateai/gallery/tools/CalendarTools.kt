@@ -25,6 +25,10 @@ fun calendarReadTool(context: Context): Tool = Tool(
     description = "Reads upcoming calendar events. Requires READ_CALENDAR permission (granted at runtime). " +
         "Args: days_ahead (1–30, default 7), max_events (1–20, default 10).",
     example = """{"tool":"calendar_read","args":{"days_ahead":7}}""",
+    schema = ToolSchema(listOf(
+        ArgSpec("days_ahead", ArgType.INT, description = "default 7"),
+        ArgSpec("max_events", ArgType.INT, description = "default 10"),
+    )),
     execute = { args ->
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR)
             != PackageManager.PERMISSION_GRANTED

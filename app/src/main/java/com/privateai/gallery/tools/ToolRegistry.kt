@@ -275,6 +275,11 @@ class RealToolRegistry @Inject constructor(
             "Optional args: time_range (one of day, month, year) to bias toward recent results; " +
             "language (e.g. en, ta).",
         example = """{"tool":"web_search","args":{"query":"latest news on Mars","time_range":"month"}}""",
+        schema = ToolSchema(listOf(
+            ArgSpec("query", ArgType.STRING, required = true),
+            ArgSpec("time_range", ArgType.ENUM, enumValues = listOf("day", "month", "year")),
+            ArgSpec("language", ArgType.STRING),
+        )),
         execute = { args ->
             if (!cloudConfig.enabled.value) {
                 return@Tool buildJsonObject {

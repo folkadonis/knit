@@ -36,6 +36,10 @@ fun smsReadTransactionsTool(context: Context): Tool = Tool(
         "monthly_subscription_cost, recent:[...]}. Amounts are already summed and recurring charges " +
         "already detected — do NOT re-add them; just interpret and advise.",
     example = """{"tool":"sms.read_transactions","args":{"days":365}}""",
+    schema = ToolSchema(listOf(
+        ArgSpec("days", ArgType.INT, default = JsonPrimitive(365), description = "lookback window, max 365"),
+        ArgSpec("max", ArgType.INT, description = "messages to scan"),
+    )),
     execute = { args ->
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_SMS)
             != PackageManager.PERMISSION_GRANTED
