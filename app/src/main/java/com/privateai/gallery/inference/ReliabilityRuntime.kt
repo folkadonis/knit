@@ -1,0 +1,160 @@
+package com.privateai.gallery.inference
+
+import com.privateai.gallery.tools.ToolCallParser
+import com.privateai.gallery.tools.ToolRegistry
+import kotlinx.coroutines.flow.collect
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Owns one assistant turn's generation: budgeted prompt build → stream → tool
+ * loop. Backend-agnostic (only uses [InferenceBackend.generate]) and free of UI
+ * state, so it is unit-testable with a stub backend + registry. The caller
+ * (ChatViewModel) keeps history, persistence, stats, and the streaming sink.
+ *
+ * Reliability safeguards baked in:
+ *  - prompts trimmed to the model's context window ([ContextBudgeter])
+ *  - tool args validated/coerced + structured errors (in [ToolRegistry.dispatch])
+ *  - malformed tool-call JSON gets one corrective retry
+ *  - repeated identical tool calls are not re-run (dedup guard) — the model is
+ *    asked once for a final plain reply instead of looping
+ *  - tool results capped before re-injection; total iterations capped
+ */
+@Singleton
+class ReliabilityRuntime @Inject constructor(
+    private val backend: InferenceBackend,
+    private val tools: ToolRegistry,
+) {
+
+    suspend fun run(
+        template: ChatTemplate,
+        system: String,
+        priorTurns: List<Pair<String, String>>,
+        userText: String,
+        usesTools: Boolean,
+        params: GenerationParams,
+        contextTokens: Int,
+        updateLive: (String) -> Unit,
+        onToken: () -> Unit = {},
+    ): String = if (usesTools) {
+        toolLoop(template, system, priorTurns, userText, params, contextTokens, updateLive, onToken)
+    } else {
+        val turns = priorTurns + ("user" to userText)
+        generateOnce(buildPrompt(template, system, turns, contextTokens), template.stopMarkers, params, updateLive, onToken)
+    }
+
+    /** Builds the prompt with history/system trimmed to the model's window. */
+    private fun buildPrompt(
+        template: ChatTemplate,
+        system: String,
+        turns: List<Pair<String, String>>,
+        contextTokens: Int,
+    ): String {
+        val b = ContextBudgeter.fit(system, turns, contextTokens)
+        return template.build(b.systemPrompt, b.turns)
+    }
+
+    /**
+     * Streams generation into [updateLive]. If the reply opens with `{` or a
+     * code fence it is probably a tool-call JSON — suppress UI updates so raw
+     * JSON never flashes on screen.
+     */
+    private suspend fun generateOnce(
+        prompt: String,
+        stopMarkers: List<String>,
+        params: GenerationParams,
+        updateLive: (String) -> Unit,
+        onToken: () -> Unit,
+    ): String {
+        val sb = StringBuilder()
+        var suppressLive = false
+        var decided = false
+        backend.generate(prompt, params, stopMarkers).collect { token ->
+            onToken()
+            sb.append(token)
+            if (!decided) {
+                val trimmed = sb.trimStart()
+                if (trimmed.isNotEmpty()) {
+                    suppressLive = trimmed[0] == '{' || trimmed.startsWith("```")
+                    decided = true
+                    if (suppressLive) updateLive("")
+                }
+            }
+            if (!suppressLive) updateLive(sb.toString())
+        }
+        return sb.toString()
+    }
+
+    private suspend fun toolLoop(
+        template: ChatTemplate,
+        systemPrompt: String,
+        priorTurns: List<Pair<String, String>>,
+        userText: String,
+        params: GenerationParams,
+        contextTokens: Int,
+        updateLive: (String) -> Unit,
+        onToken: () -> Unit,
+    ): String {
+        val turns = (priorTurns + ("user" to userText)).toMutableList()
+        val executed = mutableSetOf<String>()
+        var iterations = 0
+        var lastOutput = ""
+        while (iterations <= MAX_TOOL_ITERATIONS) {
+            val prompt = buildPrompt(template, systemPrompt, turns, contextTokens)
+            val output = generateOnce(prompt, template.stopMarkers, params, updateLive, onToken).trim()
+            lastOutput = output
+
+            val call = ToolCallParser.parse(output)
+            if (call == null) {
+                // Looks like a botched JSON tool call → one corrective retry.
+                if (ToolCallParser.looksLikeBrokenToolCall(output) && iterations < MAX_TOOL_ITERATIONS) {
+                    turns += "assistant" to output
+                    turns += "user" to
+                        "That wasn't valid JSON. Reply with exactly ONE JSON object on its own, " +
+                        "shaped like {\"tool\":\"<name>\",\"args\":{...}}. Try again."
+                    iterations++
+                    continue
+                }
+                return output
+            }
+
+            // Dedup guard: never re-run an identical call. If the model repeats one,
+            // it's stuck — ask once for a plain reply and stop looping.
+            val sig = call.tool + "|" + call.args.toString()
+            if (sig in executed) {
+                turns += "assistant" to output
+                turns += "user" to ("You already called ${call.tool} with those exact arguments and " +
+                    "have the result above. Do NOT call it again. Write your final reply to the user " +
+                    "now in plain language (no JSON).")
+                val finalReply = generateOnce(
+                    buildPrompt(template, systemPrompt, turns, contextTokens),
+                    template.stopMarkers, params, updateLive, onToken,
+                ).trim()
+                return if (ToolCallParser.parse(finalReply) == null) finalReply else lastOutput
+            }
+            executed += sig
+
+            updateLive("🔧 `${call.tool}`…")
+            val result = tools.dispatch(call.tool, call.args)
+            updateLive("")
+            // Cap the result fed back so a large payload can't blow the window.
+            val resultStr = result.toString().let {
+                if (it.length > MAX_TOOL_RESULT_CHARS) it.take(MAX_TOOL_RESULT_CHARS) + "…(truncated)" else it
+            }
+            turns += "assistant" to output
+            turns += "user" to ("Tool result for ${call.tool}: $resultStr\n\n" +
+                "If your instructions require another step, emit the next single tool-call " +
+                "JSON now. Otherwise, write your final reply to the user in plain language (no JSON).")
+            iterations++
+        }
+        val fallback = "(stopped after $MAX_TOOL_ITERATIONS tool calls)\n\n$lastOutput"
+        updateLive(fallback)
+        return fallback
+    }
+
+    private companion object {
+        const val MAX_TOOL_ITERATIONS = 25
+        // Cap on a single tool result injected back into the prompt.
+        const val MAX_TOOL_RESULT_CHARS = 2200
+    }
+}
