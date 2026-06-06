@@ -43,6 +43,58 @@ class ReliabilityRuntime @Inject constructor(
         generateOnce(buildPrompt(template, system, turns, contextTokens), template.stopMarkers, params, updateLive, onToken)
     }
 
+    /**
+     * Executes a [Playbook]: deterministic tool/render/branch/finish steps, with
+     * model calls only at LlmSteps. Returns the last LlmStep's text (or a Finish
+     * step's text). The model never has to orchestrate the workflow itself.
+     */
+    suspend fun runPlaybook(
+        playbook: Playbook,
+        template: ChatTemplate,
+        system: String,
+        priorTurns: List<Pair<String, String>>,
+        params: GenerationParams,
+        contextTokens: Int,
+        updateLive: (String) -> Unit,
+        onToken: () -> Unit = {},
+    ): String {
+        val ctx = Ctx()
+        var lastText = ""
+
+        suspend fun exec(steps: List<Step>): String? {
+            for (step in steps) {
+                when (step) {
+                    is ToolStep -> {
+                        updateLive("🔧 `${step.tool}`…")
+                        val result = tools.dispatch(step.tool, step.args(ctx))
+                        updateLive("")
+                        ctx.bind(step.bind, result)
+                    }
+                    is RenderStep -> ctx.bind(step.bind, step.render(ctx))
+                    is LlmStep -> {
+                        val turns = priorTurns + ("user" to step.instruction(ctx))
+                        lastText = generateOnce(
+                            buildPrompt(template, system, turns, contextTokens),
+                            template.stopMarkers, params, updateLive, onToken,
+                        ).trim()
+                    }
+                    is BranchStep -> {
+                        val terminal = exec(if (step.cond(ctx)) step.then else step.els)
+                        if (terminal != null) return terminal
+                    }
+                    is FinishStep -> {
+                        val t = step.text(ctx)
+                        updateLive(t)
+                        return t
+                    }
+                }
+            }
+            return null
+        }
+
+        return exec(playbook.steps) ?: lastText
+    }
+
     /** Builds the prompt with history/system trimmed to the model's window. */
     private fun buildPrompt(
         template: ChatTemplate,

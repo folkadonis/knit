@@ -389,17 +389,34 @@ class ChatViewModel @Inject constructor(
         }
 
         try {
-            val produced = runtime.run(
-                template = template,
-                system = systemForThisTurn,
-                priorTurns = priorTurns,
-                userText = userText,
-                usesTools = usesTools,
-                params = generationSettings.current,
-                contextTokens = loadedModel.contextTokens,
-                updateLive = updateLive,
-                onToken = onToken,
-            )
+            // Built-in pipeline agents run a deterministic Playbook; everyone else
+            // (and all custom agents) runs guarded autonomy. Registry is empty for
+            // now, so this is parity until agents are migrated.
+            val playbook = com.privateai.gallery.inference.AgentPlaybooks.forAgent(key.agentId)
+            val produced = if (playbook != null) {
+                runtime.runPlaybook(
+                    playbook = playbook,
+                    template = template,
+                    system = systemForThisTurn,
+                    priorTurns = priorTurns,
+                    params = generationSettings.current,
+                    contextTokens = loadedModel.contextTokens,
+                    updateLive = updateLive,
+                    onToken = onToken,
+                )
+            } else {
+                runtime.run(
+                    template = template,
+                    system = systemForThisTurn,
+                    priorTurns = priorTurns,
+                    userText = userText,
+                    usesTools = usesTools,
+                    params = generationSettings.current,
+                    contextTokens = loadedModel.contextTokens,
+                    updateLive = updateLive,
+                    onToken = onToken,
+                )
+            }
             history[assistantIndex] = history[assistantIndex].copy(content = produced)
         } finally {
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
