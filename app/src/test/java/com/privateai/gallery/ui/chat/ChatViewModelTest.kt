@@ -116,9 +116,10 @@ class ChatViewModelTest {
         val transcriber = VoiceTranscriber()
         val voiceAssistant = VoiceAssistant(vadModels, sttModels, ttsModels, transcriber, synthesizer)
         val generationSettings = GenerationSettings(ctx)
+        val runtime = com.privateai.gallery.inference.ReliabilityRuntime(fakeBackend, noopTools)
         return ChatViewModel(
-            fakeBackend, store, noopKnowledge, modelState, noopTools, noopCloud,
-            voicePrefs, ttsModels, synthesizer, voiceAssistant, generationSettings,
+            fakeBackend, store, noopKnowledge, modelState, noopCloud,
+            voicePrefs, ttsModels, synthesizer, voiceAssistant, generationSettings, runtime,
         )
     }
 

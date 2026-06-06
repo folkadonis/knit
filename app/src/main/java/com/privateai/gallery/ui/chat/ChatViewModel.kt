@@ -6,10 +6,9 @@ import com.privateai.gallery.data.ConversationStore
 import com.privateai.gallery.inference.ChatTemplates
 import com.privateai.gallery.inference.InferenceBackend
 import com.privateai.gallery.inference.LoadedModelState
+import com.privateai.gallery.inference.ReliabilityRuntime
 import com.privateai.gallery.rag.KnowledgeAugmenter
 import com.privateai.gallery.tools.CloudToolsAccess
-import com.privateai.gallery.tools.ToolCallParser
-import com.privateai.gallery.tools.ToolRegistry
 import com.privateai.gallery.tools.ARTIFACTS_PROMPT_ADDENDUM
 import com.privateai.gallery.tools.ON_DEVICE_TOOLS_ADDENDUM
 import com.privateai.gallery.tools.WEB_SEARCH_PROMPT_ADDENDUM
@@ -60,13 +59,13 @@ class ChatViewModel @Inject constructor(
     private val store: ConversationStore,
     private val knowledge: KnowledgeAugmenter,
     private val loadedModel: LoadedModelState,
-    private val tools: ToolRegistry,
     private val cloud: CloudToolsAccess,
     private val voicePrefs: com.privateai.gallery.voice.VoicePrefs,
     private val ttsModels: com.privateai.gallery.voice.TtsModelStore,
     private val synthesizer: com.privateai.gallery.voice.VoiceSynthesizer,
     private val voiceAssistant: com.privateai.gallery.voice.VoiceAssistant,
     private val generationSettings: com.privateai.gallery.inference.GenerationSettings,
+    private val runtime: ReliabilityRuntime,
 ) : ViewModel() {
 
     /** Reply text from the agent, for hands-free voice mode. */
@@ -390,17 +389,17 @@ class ChatViewModel @Inject constructor(
         }
 
         try {
-            val produced = if (usesTools) {
-                runToolLoop(template, systemForThisTurn, priorTurns, userText, updateLive, onToken)
-            } else {
-                val turns = priorTurns + ("user" to userText)
-                generateOnce(
-                    buildBudgetedPrompt(template, systemForThisTurn, turns),
-                    template.stopMarkers,
-                    updateLive,
-                    onToken,
-                )
-            }
+            val produced = runtime.run(
+                template = template,
+                system = systemForThisTurn,
+                priorTurns = priorTurns,
+                userText = userText,
+                usesTools = usesTools,
+                params = generationSettings.current,
+                contextTokens = loadedModel.contextTokens,
+                updateLive = updateLive,
+                onToken = onToken,
+            )
             history[assistantIndex] = history[assistantIndex].copy(content = produced)
         } finally {
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
@@ -478,117 +477,9 @@ class ChatViewModel @Inject constructor(
         else trimmed.substring(0, MAX_TITLE_CHARS).trimEnd() + "…"
     }
 
-    /**
-     * Streams generation into [updateLive]. If the model opens its reply with
-     * a `{` it is probably emitting a tool-call JSON — we suppress UI updates
-     * so the user never sees raw JSON flash on screen.
-     */
-    /** Builds the prompt with history/system trimmed to the loaded model's
-     *  context window. Parity-preserving: a prompt already within budget is
-     *  built unchanged. */
-    private fun buildBudgetedPrompt(
-        template: com.privateai.gallery.inference.ChatTemplate,
-        system: String,
-        turns: List<Pair<String, String>>,
-    ): String {
-        val b = com.privateai.gallery.inference.ContextBudgeter.fit(
-            system, turns, loadedModel.contextTokens,
-        )
-        return template.build(b.systemPrompt, b.turns)
-    }
-
-    private suspend fun generateOnce(
-        prompt: String,
-        stopMarkers: List<String>,
-        updateLive: (String) -> Unit,
-        onToken: () -> Unit = {},
-    ): String {
-        val sb = StringBuilder()
-        var suppressLive = false
-        var decided = false
-        backend.generate(prompt, generationSettings.current, stopMarkers).collect { token ->
-            onToken()
-            sb.append(token)
-            if (!decided) {
-                val trimmed = sb.trimStart()
-                if (trimmed.isNotEmpty()) {
-                    suppressLive = trimmed[0] == '{' || trimmed.startsWith("```")
-                    decided = true
-                    if (suppressLive) updateLive("")
-                }
-            }
-            if (!suppressLive) updateLive(sb.toString())
-        }
-        return sb.toString()
-    }
-
-    private suspend fun runToolLoop(
-        template: com.privateai.gallery.inference.ChatTemplate,
-        systemPrompt: String,
-        priorTurns: List<Pair<String, String>>,
-        userText: String,
-        updateLive: (String) -> Unit,
-        onToken: () -> Unit = {},
-    ): String {
-        val turns = (priorTurns + ("user" to userText)).toMutableList()
-        var iterations = 0
-        var lastOutput = ""
-        while (iterations <= MAX_TOOL_ITERATIONS) {
-            val prompt = buildBudgetedPrompt(template, systemPrompt, turns)
-            val output = generateOnce(prompt, template.stopMarkers, updateLive, onToken).trim()
-            lastOutput = output
-
-            val call = ToolCallParser.parse(output)
-            if (call == null) {
-                // If the model clearly tried to emit JSON but it didn't parse,
-                // give it one more shot inside the iteration cap rather than
-                // showing the broken JSON to the user as a "reply".
-                if (ToolCallParser.looksLikeBrokenToolCall(output) && iterations < MAX_TOOL_ITERATIONS) {
-                    turns += "assistant" to output
-                    turns += "user" to
-                        "That wasn't valid JSON. Reply with exactly ONE JSON object on its own, " +
-                        "shaped like {\"tool\":\"<name>\",\"args\":{...}}. Try again."
-                    iterations++
-                    continue
-                }
-                return output
-            }
-
-            // Show which tool is running while we wait for the result.
-            updateLive("🔧 `${call.tool}`…")
-            val result = tools.dispatch(call.tool, call.args)
-            updateLive("")   // clear before the model starts its next reply
-            // Cap the result injected back into context so a large payload (e.g. a
-            // full inbox listing) can't blow past a 4K-context model's window over
-            // a multi-step tool loop.
-            val resultStr = result.toString().let {
-                if (it.length > MAX_TOOL_RESULT_CHARS) it.take(MAX_TOOL_RESULT_CHARS) + "…(truncated)" else it
-            }
-            turns += "assistant" to output
-            // IMPORTANT: do NOT tell the model to "reply in plain language" here —
-            // that prematurely ends multi-step workflows (the model would stop after
-            // the first tool). Let it decide: another tool call, or the final reply.
-            turns += "user" to ("Tool result for ${call.tool}: $resultStr\n\n" +
-                "If your instructions require another step, emit the next single tool-call " +
-                "JSON now. Otherwise, write your final reply to the user in plain language " +
-                "(no JSON).")
-            iterations++
-        }
-        val fallback = "(stopped after $MAX_TOOL_ITERATIONS tool calls)\n\n$lastOutput"
-        updateLive(fallback)
-        return fallback
-    }
 
     private companion object {
         const val MAX_HISTORY_TURNS = 6
-        // High enough for the Email Triage workflow: 1 list + ~10 set_priority
-        // + ~5 create_draft. The loop also exits naturally as soon as the
-        // model emits text instead of a tool call, so this is a safety cap,
-        // not an expected length.
-        const val MAX_TOOL_ITERATIONS = 25
-        // Cap on a single tool result fed back into the prompt. Keeps a big inbox
-        // listing or document fetch from overflowing small context windows.
-        const val MAX_TOOL_RESULT_CHARS = 2200
         const val MAX_TITLE_CHARS = 40
     }
 }
