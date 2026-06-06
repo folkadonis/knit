@@ -395,7 +395,7 @@ class ChatViewModel @Inject constructor(
             } else {
                 val turns = priorTurns + ("user" to userText)
                 generateOnce(
-                    template.build(systemForThisTurn, turns),
+                    buildBudgetedPrompt(template, systemForThisTurn, turns),
                     template.stopMarkers,
                     updateLive,
                     onToken,
@@ -483,6 +483,20 @@ class ChatViewModel @Inject constructor(
      * a `{` it is probably emitting a tool-call JSON — we suppress UI updates
      * so the user never sees raw JSON flash on screen.
      */
+    /** Builds the prompt with history/system trimmed to the loaded model's
+     *  context window. Parity-preserving: a prompt already within budget is
+     *  built unchanged. */
+    private fun buildBudgetedPrompt(
+        template: com.privateai.gallery.inference.ChatTemplate,
+        system: String,
+        turns: List<Pair<String, String>>,
+    ): String {
+        val b = com.privateai.gallery.inference.ContextBudgeter.fit(
+            system, turns, loadedModel.contextTokens,
+        )
+        return template.build(b.systemPrompt, b.turns)
+    }
+
     private suspend fun generateOnce(
         prompt: String,
         stopMarkers: List<String>,
@@ -520,7 +534,7 @@ class ChatViewModel @Inject constructor(
         var iterations = 0
         var lastOutput = ""
         while (iterations <= MAX_TOOL_ITERATIONS) {
-            val prompt = template.build(systemPrompt, turns)
+            val prompt = buildBudgetedPrompt(template, systemPrompt, turns)
             val output = generateOnce(prompt, template.stopMarkers, updateLive, onToken).trim()
             lastOutput = output
 
