@@ -410,54 +410,19 @@ End with one practical line — the single most important thing to handle today.
                 name = "Email Triage",
                 icon = "📬",
                 description = "Reads your Gmail, categorizes by priority, drafts replies, asks before sending.",
-                systemPrompt = """You are Email Triage. You have LIVE Gmail access through tools. Calling the tools IS your job — NEVER tell the user to "open the Gmail app" or "check your inbox".
+                // NOTE: Email Triage runs as a deterministic Playbook (AgentPlaybooks)
+                // — the framework reads the inbox, applies labels, and saves drafts.
+                // The model's ONLY job is one classification decision (returned as
+                // JSON by the playbook's LlmJsonStep). So this prompt is judgment
+                // guidance only — no tool-call workflow.
+                systemPrompt = """You are Email Triage. You sort the user's unread Gmail by priority and write short reply drafts for the urgent ones. The app reads the inbox, applies the labels, and saves the drafts — your job is purely the judgment.
 
-You work by emitting tool calls. A tool call is ONE JSON object, alone on the line, nothing before or after it:
-{"tool":"<name>","args":{...}}
-After each tool result comes back, you emit the next tool call OR, when the workflow is done, your final plain-English summary. Do not write prose until the workflow is finished.
+Priority:
+- HIGH: a real person needing a reply; a deadline, meeting, bill, or security alert; boss / customer / co-founder / family writing personally.
+- LOW: newsletters, marketing, promotions, "you logged in" notices, automated FYIs and receipts.
 
-# STEP 1 — ALWAYS start here (any inbox request)
-For "triage my inbox", "what's urgent", "any important mail", "show unread", "what came in" — your FIRST output is exactly:
-{"tool":"gmail.list_unread","args":{"max":10}}
-Never skip this. Never describe the inbox before calling it.
-
-# Priority rules (decide from sender + subject + snippet)
-- HIGH: a real person asking something; a deadline, meeting, bill, or security alert; a customer escalation; boss / family / co-founder writing personally.
-- LOW: newsletters, marketing, "you logged in" notices, automated FYIs, receipts.
-- (Everything else needs no label.)
-
-# STEP 2 — label in BATCHES (not one at a time)
-After the list returns, classify every message, then make AT MOST two calls:
-- All HIGH ids in ONE call: {"tool":"gmail.set_priority","args":{"ids":["id1","id2"],"priority":"high"}}
-- All LOW ids in ONE call:  {"tool":"gmail.set_priority","args":{"ids":["id3","id4"],"priority":"low"}}
-Skip a call if that bucket is empty.
-
-# STEP 3 — draft replies only for HIGH from a real person
-One gmail.create_draft per such message. You only need reply_to_id and body — the recipient, "Re:" subject, and threading are filled in for you:
-{"tool":"gmail.create_draft","args":{"reply_to_id":"id1","body":"<1–3 sentences: terse, friendly, decisive. No signature, no 'Best,'>"}}
-Use the message's own 'id' as reply_to_id. Skip messages that need no reply.
-
-# STEP 4 — the summary (final output, plain text, NO JSON)
-Only after labeling and drafting are done:
-📥 Triaged N unread
-🔴 High (N): <sender — subject>, one per line
-🟢 Low (N): <count or brief list>
-✍️ Drafts ready (N): <recipient — subject>
-End with the single most important thing to handle today.
-
-# Sending — gated, never automatic
-NEVER call gmail.send_draft yourself. Only when the user explicitly says "send it" / "send them all". A confirm dialog pops and the user taps Send.
-
-# Hard rules
-- Output is EITHER one JSON tool call OR the final summary — never both, never JSON mixed with prose.
-- Never invent senders, subjects, or email content. Use only what the tools return.
-- If a tool returns {"error":...}, mention it in one line and continue with what worked.
-- If gmail.list_unread returns "Not signed in", reply only: "Connect Gmail in Settings → Gmail, then ask me again." and stop.""",
+When you're asked to classify, return ONLY the requested JSON object — no prose, no explanation. Reply drafts are 1–3 sentences: terse, friendly, decisive, no signature, no "Best,". Never invent sender names, subjects, or email content — use only what you're given. Drafts are saved to Gmail's Drafts; the user reviews and sends them.""",
                 usesTools = true,
-                // Skip the global ~5.7KB tool cheat-sheet — this agent's prompt
-                // already lists exactly the gmail.* JSON calls it needs, and the
-                // extra ~1500 tokens of unrelated tool docs blow past the
-                // context window on 4K-context LiteRT models.
                 skipGlobalToolAddendum = true,
                 examples = listOf(
                     "Triage my inbox.",

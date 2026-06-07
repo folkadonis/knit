@@ -41,6 +41,14 @@ class PlaybookTest {
         }
     }
 
+    private class ScriptedRegistry(private val results: Map<String, JsonObject>) : ToolRegistry {
+        val calls = mutableListOf<Pair<String, JsonObject>>()
+        override suspend fun dispatch(name: String, args: JsonObject): JsonObject {
+            calls += name to args
+            return results[name] ?: buildJsonObject { put("ok", JsonPrimitive(true)) }
+        }
+    }
+
     private val template = ChatTemplates.forFamily("qwen")
     private val sink: (String) -> Unit = {}
 
@@ -141,5 +149,41 @@ class PlaybookTest {
         assertThat(setPriority.single().second["ids"].toString()).isEqualTo("""["a","b"]""")
         assertThat(reg.calls.count { it.first == "gmail.create_draft" }).isEqualTo(2)
         assertThat(out).isEqualTo("Triaged your inbox.")
+    }
+
+    @Test fun `email triage playbook labels and drafts from one classification`() = runTest {
+        val inbox = buildJsonObject {
+            put("count", JsonPrimitive(2))
+            put("messages", JsonArray(listOf(
+                buildJsonObject {
+                    put("id", JsonPrimitive("a")); put("email", JsonPrimitive("boss@co.com"))
+                    put("subject", JsonPrimitive("Need the deck")); put("snippet", JsonPrimitive("can you send today"))
+                },
+                buildJsonObject {
+                    put("id", JsonPrimitive("b")); put("email", JsonPrimitive("news@promo.com"))
+                    put("subject", JsonPrimitive("50% off")); put("snippet", JsonPrimitive("sale ends soon"))
+                },
+            )))
+        }
+        val backend = StubBackend(listOf(
+            """{"high":["a"],"low":["b"],"drafts":[{"id":"a","body":"Sending the deck now."}]}""",
+        ))
+        val reg = ScriptedRegistry(mapOf("gmail.list_unread" to inbox))
+        val rt = ReliabilityRuntime(backend, reg)
+        val pb = AgentPlaybooks.forAgent("seed-email-triage")!!
+
+        val out = rt.runPlaybook(
+            pb, template, "sys", emptyList(), "triage my inbox",
+            GenerationParams.DEFAULT, 4096, sink,
+        )
+
+        assertThat(reg.calls.count { it.first == "gmail.list_unread" }).isEqualTo(1)
+        val high = reg.calls.filter { it.first == "gmail.set_priority" && it.second["priority"].toString().contains("high") }
+        assertThat(high).hasSize(1)
+        assertThat(high.single().second["ids"].toString()).isEqualTo("""["a"]""")
+        assertThat(reg.calls.count { it.first == "gmail.create_draft" }).isEqualTo(1)
+        assertThat(backend.generateCalls).isEqualTo(1)   // only the classification decision
+        assertThat(out).contains("High priority: 1")
+        assertThat(out).contains("Drafts ready: 1")
     }
 }
