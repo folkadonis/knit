@@ -399,6 +399,7 @@ class ChatViewModel @Inject constructor(
                     template = template,
                     system = systemForThisTurn,
                     priorTurns = priorTurns,
+                    userText = userText,
                     params = generationSettings.current,
                     contextTokens = loadedModel.contextTokens,
                     updateLive = updateLive,

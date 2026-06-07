@@ -13,8 +13,9 @@ import kotlinx.serialization.json.buildJsonObject
  */
 class Playbook(val steps: List<Step>)
 
-/** Named results bag flowing through a playbook's steps. */
-class Ctx {
+/** Named results bag flowing through a playbook's steps. [userText] is the
+ *  current user message, available to step closures (e.g. to pick a tool arg). */
+class Ctx(val userText: String = "") {
     private val store = mutableMapOf<String, Any>()
     fun bind(name: String, value: Any) { store[name] = value }
     fun obj(name: String): JsonObject? = store[name] as? JsonObject
@@ -37,8 +38,16 @@ class ToolStep(val tool: String, val args: (Ctx) -> JsonObject, val bind: String
 /** Binds a deterministically-rendered fact block (slot-filling, Layer 3). */
 class RenderStep(val render: (Ctx) -> String, val bind: String) : Step
 
-/** Invokes the model. [instruction] builds the user-turn text from the Ctx. */
-class LlmStep(val instruction: (Ctx) -> String) : Step
+/**
+ * Invokes the model. [instruction] builds the user-turn text from the Ctx.
+ * [groundFrom] names the Ctx binds whose figures are the only allowed numbers —
+ * any number the model prints that isn't in them triggers one corrective
+ * regenerate (NumericVerifier). Empty = no grounding check.
+ */
+class LlmStep(
+    val instruction: (Ctx) -> String,
+    val groundFrom: List<String> = emptyList(),
+) : Step
 
 /** Conditional branch on the Ctx. */
 class BranchStep(
@@ -62,8 +71,8 @@ class PlaybookBuilder {
         steps += RenderStep(render, bind)
     }
 
-    fun llm(instruction: (Ctx) -> String) {
-        steps += LlmStep(instruction)
+    fun llm(groundFrom: List<String> = emptyList(), instruction: (Ctx) -> String) {
+        steps += LlmStep(instruction, groundFrom)
     }
 
     fun branch(

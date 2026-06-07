@@ -53,12 +53,13 @@ class ReliabilityRuntime @Inject constructor(
         template: ChatTemplate,
         system: String,
         priorTurns: List<Pair<String, String>>,
+        userText: String,
         params: GenerationParams,
         contextTokens: Int,
         updateLive: (String) -> Unit,
         onToken: () -> Unit = {},
     ): String {
-        val ctx = Ctx()
+        val ctx = Ctx(userText)
         var lastText = ""
 
         suspend fun exec(steps: List<Step>): String? {
@@ -73,10 +74,29 @@ class ReliabilityRuntime @Inject constructor(
                     is RenderStep -> ctx.bind(step.bind, step.render(ctx))
                     is LlmStep -> {
                         val turns = priorTurns + ("user" to step.instruction(ctx))
-                        lastText = generateOnce(
+                        var out = generateOnce(
                             buildPrompt(template, system, turns, contextTokens),
                             template.stopMarkers, params, updateLive, onToken,
                         ).trim()
+                        // Grounding: if the model printed a number not in the cited
+                        // facts, regenerate once forbidding the fabricated values.
+                        if (step.groundFrom.isNotEmpty()) {
+                            val sources = step.groundFrom.flatMap { name ->
+                                listOfNotNull(ctx.obj(name)?.toString(), ctx.text(name).takeIf { it.isNotBlank() })
+                            }
+                            val bad = NumericVerifier.fabricated(out, sources)
+                            if (bad.isNotEmpty()) {
+                                val corrective = turns + ("assistant" to out) + ("user" to
+                                    ("These numbers are NOT in the data and must not appear: " +
+                                        bad.joinToString { it.toString() } +
+                                        ". Rewrite using only the figures provided above."))
+                                out = generateOnce(
+                                    buildPrompt(template, system, corrective, contextTokens),
+                                    template.stopMarkers, params, updateLive, onToken,
+                                ).trim()
+                            }
+                        }
+                        lastText = out
                     }
                     is BranchStep -> {
                         val terminal = exec(if (step.cond(ctx)) step.then else step.els)

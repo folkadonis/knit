@@ -46,7 +46,7 @@ class PlaybookTest {
             llm { ctx -> "Using these facts, advise:\n${ctx.text("facts")}" }
         }
 
-        val out = rt.runPlaybook(pb, template, "sys", emptyList(), GenerationParams.DEFAULT, 4096, sink)
+        val out = rt.runPlaybook(pb, template, "sys", emptyList(), "", GenerationParams.DEFAULT, 4096, sink)
 
         assertThat(reg.calls).isEqualTo(1)                 // tool ran exactly once, by the framework
         assertThat(reg.names).containsExactly("sms.read_transactions")
@@ -67,9 +67,35 @@ class PlaybookTest {
             llm { "Summarise the inbox." }
         }
 
-        val out = rt.runPlaybook(pb, template, "sys", emptyList(), GenerationParams.DEFAULT, 4096, sink)
+        val out = rt.runPlaybook(pb, template, "sys", emptyList(), "", GenerationParams.DEFAULT, 4096, sink)
 
         assertThat(out).isEqualTo("Connect Gmail in Settings, then ask again.")
         assertThat(backend.generateCalls).isEqualTo(0)     // finished before any model call
+    }
+
+    @Test fun `money coach playbook grounds the analysis and regenerates on a fabricated number`() = runTest {
+        val txns = buildJsonObject {
+            put("window_days", JsonPrimitive(365))
+            put("transaction_count", JsonPrimitive(3))
+            put("total_spent", JsonPrimitive(5000))
+            put("total_received", JsonPrimitive(0))
+            put("net", JsonPrimitive(5000))
+        }
+        val backend = StubBackend(listOf(
+            "You spent ₹9999 lavishly.",   // 9999 is not in the data → fabricated
+            "You spent ₹5000.",            // regenerated, grounded
+        ))
+        val reg = CountingRegistry(txns)
+        val rt = ReliabilityRuntime(backend, reg)
+        val pb = AgentPlaybooks.forAgent("seed-money-coach")!!
+
+        val out = rt.runPlaybook(
+            pb, template, "sys", emptyList(), "analyse my spending",
+            GenerationParams.DEFAULT, 4096, sink,
+        )
+
+        assertThat(reg.calls).isEqualTo(1)              // sms.read_transactions ran once
+        assertThat(backend.generateCalls).isEqualTo(2)  // initial reply + one grounded regen
+        assertThat(out).isEqualTo("You spent ₹5000.")
     }
 }
