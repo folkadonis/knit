@@ -5,6 +5,7 @@ import com.privateai.gallery.tools.ToolRegistry
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -29,6 +30,14 @@ class PlaybookTest {
         val names = mutableListOf<String>()
         override suspend fun dispatch(name: String, args: JsonObject): JsonObject {
             calls++; names += name; return result
+        }
+    }
+
+    private class RecordingRegistry : ToolRegistry {
+        val calls = mutableListOf<Pair<String, JsonObject>>()
+        override suspend fun dispatch(name: String, args: JsonObject): JsonObject {
+            calls += name to args
+            return buildJsonObject { put("ok", JsonPrimitive(true)) }
         }
     }
 
@@ -97,5 +106,40 @@ class PlaybookTest {
         assertThat(reg.calls).isEqualTo(1)              // sms.read_transactions ran once
         assertThat(backend.generateCalls).isEqualTo(2)  // initial reply + one grounded regen
         assertThat(out).isEqualTo("You spent ₹5000.")
+    }
+
+    @Test fun `llmJson decision drives batch set_priority and per-draft create_draft`() = runTest {
+        val backend = StubBackend(listOf(
+            """{"high":["a","b"],"low":["c"],"drafts":[{"id":"a","body":"Hi A"},{"id":"b","body":"Hi B"}]}""",
+            "Triaged your inbox.",
+        ))
+        val reg = RecordingRegistry()
+        val rt = ReliabilityRuntime(backend, reg)
+        val pb = playbook {
+            llmJson("plan") { "classify the inbox" }
+            tool("gmail.set_priority", "hi") { ctx ->
+                buildJsonObject {
+                    put("priority", JsonPrimitive("high"))
+                    put("ids", JsonArray(ctx.strList("plan", "high").map { JsonPrimitive(it) }))
+                }
+            }
+            forEach({ it.arr("plan", "drafts") }) { draft ->
+                tool("gmail.create_draft", "_d") {
+                    buildJsonObject {
+                        put("reply_to_id", draft["id"]!!)
+                        put("body", draft["body"]!!)
+                    }
+                }
+            }
+            llm { "Triaged your inbox." }
+        }
+
+        val out = rt.runPlaybook(pb, template, "sys", emptyList(), "triage", GenerationParams.DEFAULT, 4096, sink)
+
+        val setPriority = reg.calls.filter { it.first == "gmail.set_priority" }
+        assertThat(setPriority).hasSize(1)
+        assertThat(setPriority.single().second["ids"].toString()).isEqualTo("""["a","b"]""")
+        assertThat(reg.calls.count { it.first == "gmail.create_draft" }).isEqualTo(2)
+        assertThat(out).isEqualTo("Triaged your inbox.")
     }
 }

@@ -3,6 +3,8 @@ package com.privateai.gallery.inference
 import com.privateai.gallery.tools.ToolCallParser
 import com.privateai.gallery.tools.ToolRegistry
 import kotlinx.coroutines.flow.collect
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -98,6 +100,30 @@ class ReliabilityRuntime @Inject constructor(
                         }
                         lastText = out
                     }
+                    is LlmJsonStep -> {
+                        val turns = priorTurns + ("user" to step.instruction(ctx))
+                        var out = generateOnce(
+                            buildPrompt(template, system, turns, contextTokens),
+                            template.stopMarkers, params, updateLive, onToken,
+                        ).trim()
+                        var parsed = parseJsonObject(out)
+                        if (parsed == null) {
+                            val corrective = turns + ("assistant" to out) +
+                                ("user" to "Reply with ONLY a single JSON object, nothing before or after it.")
+                            out = generateOnce(
+                                buildPrompt(template, system, corrective, contextTokens),
+                                template.stopMarkers, params, updateLive, onToken,
+                            ).trim()
+                            parsed = parseJsonObject(out)
+                        }
+                        ctx.bind(step.bind, parsed ?: kotlinx.serialization.json.JsonObject(emptyMap()))
+                    }
+                    is ForEachStep -> {
+                        for (item in step.items(ctx)) {
+                            val terminal = exec(step.build(item))
+                            if (terminal != null) return terminal
+                        }
+                    }
                     is BranchStep -> {
                         val terminal = exec(if (step.cond(ctx)) step.then else step.els)
                         if (terminal != null) return terminal
@@ -113,6 +139,27 @@ class ReliabilityRuntime @Inject constructor(
         }
 
         return exec(playbook.steps) ?: lastText
+    }
+
+    private val json = Json { ignoreUnknownKeys = true }
+
+    /** Extracts the first balanced {…} object from model output (tolerating code
+     *  fences and surrounding prose). Null if none parses. */
+    private fun parseJsonObject(text: String): JsonObject? {
+        val cleaned = text.replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "").trim()
+        val start = cleaned.indexOf('{')
+        if (start < 0) return null
+        var depth = 0; var inStr = false; var esc = false; var end = -1
+        for (i in start until cleaned.length) {
+            val c = cleaned[i]
+            if (esc) { esc = false; continue }
+            if (c == '\\' && inStr) { esc = true; continue }
+            if (c == '"') { inStr = !inStr; continue }
+            if (inStr) continue
+            if (c == '{') depth++ else if (c == '}') { depth--; if (depth == 0) { end = i; break } }
+        }
+        if (end < 0) return null
+        return try { json.decodeFromString(JsonObject.serializer(), cleaned.substring(start, end + 1)) } catch (e: Exception) { null }
     }
 
     /** Builds the prompt with history/system trimmed to the model's window. */

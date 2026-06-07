@@ -1,5 +1,6 @@
 package com.privateai.gallery.inference
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -28,6 +29,12 @@ class Ctx(val userText: String = "") {
     fun hasError(name: String): Boolean = obj(name)?.get("error") != null
     fun int(name: String, key: String): Int? =
         (obj(name)?.get(key) as? JsonPrimitive)?.content?.toIntOrNull()
+    /** The JSON-object items under [name].[key] (e.g. a "drafts" list). */
+    fun arr(name: String, key: String): List<JsonObject> =
+        (obj(name)?.get(key) as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
+    /** The string items under [name].[key] (e.g. an "ids" list). */
+    fun strList(name: String, key: String): List<String> =
+        (obj(name)?.get(key) as? JsonArray)?.mapNotNull { (it as? JsonPrimitive)?.content } ?: emptyList()
 }
 
 sealed interface Step
@@ -48,6 +55,16 @@ class LlmStep(
     val instruction: (Ctx) -> String,
     val groundFrom: List<String> = emptyList(),
 ) : Step
+
+/**
+ * Invokes the model expecting a JSON object, parses it, and binds it to [bind]
+ * for later steps (e.g. Email Triage's high/low/drafts decision). Retries once
+ * if the reply isn't parseable JSON; binds an empty object if it still isn't.
+ */
+class LlmJsonStep(val instruction: (Ctx) -> String, val bind: String) : Step
+
+/** Runs [build]'s steps once per item in [items] (e.g. one draft per message). */
+class ForEachStep(val items: (Ctx) -> List<JsonObject>, val build: (JsonObject) -> List<Step>) : Step
 
 /** Conditional branch on the Ctx. */
 class BranchStep(
@@ -73,6 +90,14 @@ class PlaybookBuilder {
 
     fun llm(groundFrom: List<String> = emptyList(), instruction: (Ctx) -> String) {
         steps += LlmStep(instruction, groundFrom)
+    }
+
+    fun llmJson(bind: String, instruction: (Ctx) -> String) {
+        steps += LlmJsonStep(instruction, bind)
+    }
+
+    fun forEach(items: (Ctx) -> List<JsonObject>, body: PlaybookBuilder.(JsonObject) -> Unit) {
+        steps += ForEachStep(items) { item -> PlaybookBuilder().apply { body(item) }.build().steps }
     }
 
     fun branch(
