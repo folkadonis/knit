@@ -14,6 +14,7 @@ object AgentPlaybooks {
     private val byId: Map<String, Playbook> = mapOf(
         "seed-money-coach" to moneyCoach(),
         "seed-email-triage" to emailTriage(),
+        "seed-daily-briefing" to dailyBriefing(),
     )
 
     fun forAgent(agentId: String): Playbook? = byId[agentId]
@@ -114,6 +115,61 @@ private fun emailTriage(): Playbook = playbook {
             if (drafts > 0) " — review and send them from Gmail → Drafts." else "."
     }
 }
+
+// ── Daily Briefing ───────────────────────────────────────────────────────────
+// Linear: the framework gathers calendar + unread mail + (optional) weather +
+// news in order, then the model writes one summary. No self-orchestration, and
+// a missing/failed source just becomes an empty section instead of derailing.
+
+private fun dailyBriefing(): Playbook = playbook {
+    // "remember my city is X" → store it for future weather, and stop.
+    branch({ rememberedCity(it.userText) != null }, then = {
+        tool("memory_store", bind = "_m") { ctx ->
+            buildJsonObject { put("key", JsonPrimitive("home_city")); put("value", JsonPrimitive(rememberedCity(ctx.userText)!!)) }
+        }
+        finish { ctx -> "Got it — I'll include ${rememberedCity(ctx.userText)}'s weather in your briefings. ☀️" }
+    })
+    tool("calendar_read", bind = "cal") {
+        buildJsonObject { put("days_ahead", JsonPrimitive(1)); put("max_events", JsonPrimitive(10)) }
+    }
+    tool("gmail.list_unread", bind = "mail") {
+        buildJsonObject { put("max", JsonPrimitive(5)); put("query", JsonPrimitive("newer_than:1d")) }
+    }
+    tool("memory_recall", bind = "city") { buildJsonObject { put("key", JsonPrimitive("home_city")) } }
+    branch({ it.obj("city")?.get("value") != null }, then = {
+        tool("weather", bind = "weather") { ctx ->
+            buildJsonObject { put("city", ctx.obj("city")!!["value"]!!); put("days", JsonPrimitive(1)) }
+        }
+    })
+    tool("news_headlines", bind = "news") {
+        buildJsonObject { put("topic", JsonPrimitive("worldnews")); put("limit", JsonPrimitive(3)) }
+    }
+    render(bind = "brief") { renderBriefing(it) }
+    llm { ctx ->
+        "Write a short, scannable morning briefing from the data below. Use only the sections that " +
+            "have content; skip empty or errored ones. Don't invent events, emails, weather, or news.\n\n" +
+            ctx.text("brief")
+    }
+}
+
+private val REMEMBER_CITY_RE =
+    Regex("""(?:city\s+(?:is|to)|live in|based in)\s+([A-Za-z][A-Za-z .'-]{1,40})""", RegexOption.IGNORE_CASE)
+
+/** Extracts a city from "remember my city is X" / "I live in X"; null if absent. */
+private fun rememberedCity(userText: String): String? =
+    REMEMBER_CITY_RE.find(userText)?.groupValues?.get(1)?.trim()?.trimEnd('.', ',', '!')
+        ?.takeIf { it.isNotBlank() }
+
+private fun cap(s: String, n: Int): String = if (s.length > n) s.take(n) + "…" else s
+
+/** Gathers the briefing sources into labelled sections for the summary step. */
+fun renderBriefing(ctx: Ctx): String = buildString {
+    appendLine("CALENDAR: " + cap(ctx.obj("cal")?.toString() ?: "(none)", 700))
+    appendLine("UNREAD EMAIL: " + cap(ctx.obj("mail")?.toString() ?: "(none)", 700))
+    val w = ctx.obj("weather")
+    appendLine("WEATHER: " + if (w != null) cap(w.toString(), 400) else "(city unknown — the user can say \"remember my city is X\")")
+    appendLine("NEWS: " + cap(ctx.obj("news")?.toString() ?: "(none)", 700))
+}.trim()
 
 /** Renders the unread listing into a compact, id-tagged block for classification. */
 fun renderInbox(inbox: JsonObject): String {

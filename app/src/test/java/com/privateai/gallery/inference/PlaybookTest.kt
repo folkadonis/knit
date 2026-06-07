@@ -186,4 +186,48 @@ class PlaybookTest {
         assertThat(out).contains("High priority: 1")
         assertThat(out).contains("Drafts ready: 1")
     }
+
+    @Test fun `daily briefing gathers sources in order and branches weather on a known city`() = runTest {
+        val reg = ScriptedRegistry(mapOf(
+            "memory_recall" to buildJsonObject { put("value", JsonPrimitive("Chennai")) },
+            "weather" to buildJsonObject { put("summary", JsonPrimitive("Sunny, 30C")) },
+        ))
+        val backend = StubBackend(listOf("Good morning! Here's your day."))
+        val rt = ReliabilityRuntime(backend, reg)
+        val pb = AgentPlaybooks.forAgent("seed-daily-briefing")!!
+
+        val out = rt.runPlaybook(pb, template, "sys", emptyList(), "good morning", GenerationParams.DEFAULT, 4096, sink)
+
+        assertThat(reg.calls.map { it.first }).containsExactly(
+            "calendar_read", "gmail.list_unread", "memory_recall", "weather", "news_headlines",
+        ).inOrder()
+        assertThat(out).isEqualTo("Good morning! Here's your day.")
+    }
+
+    @Test fun `daily briefing skips weather when the city is unknown`() = runTest {
+        val reg = ScriptedRegistry(mapOf(
+            "memory_recall" to buildJsonObject { put("found", JsonPrimitive(false)) },
+        ))
+        val backend = StubBackend(listOf("Briefing without weather."))
+        val rt = ReliabilityRuntime(backend, reg)
+        val pb = AgentPlaybooks.forAgent("seed-daily-briefing")!!
+
+        rt.runPlaybook(pb, template, "sys", emptyList(), "catch me up", GenerationParams.DEFAULT, 4096, sink)
+
+        assertThat(reg.calls.map { it.first }).doesNotContain("weather")
+    }
+
+    @Test fun `daily briefing remembers the city without running the briefing`() = runTest {
+        val reg = ScriptedRegistry(emptyMap())
+        val backend = StubBackend(listOf("unused"))
+        val rt = ReliabilityRuntime(backend, reg)
+        val pb = AgentPlaybooks.forAgent("seed-daily-briefing")!!
+
+        val out = rt.runPlaybook(pb, template, "sys", emptyList(), "remember my city is Chennai", GenerationParams.DEFAULT, 4096, sink)
+
+        assertThat(reg.calls.map { it.first }).containsExactly("memory_store")
+        assertThat(reg.calls.single().second["value"].toString()).contains("Chennai")
+        assertThat(backend.generateCalls).isEqualTo(0)   // no model call — deterministic finish
+        assertThat(out).contains("Chennai")
+    }
 }
