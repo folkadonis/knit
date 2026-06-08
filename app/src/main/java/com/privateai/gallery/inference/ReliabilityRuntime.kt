@@ -26,6 +26,9 @@ import javax.inject.Singleton
 class ReliabilityRuntime @Inject constructor(
     private val backend: InferenceBackend,
     private val tools: ToolRegistry,
+    // Default lets unit tests construct the runtime with two args; Hilt injects the
+    // real singleton in the app.
+    private val telemetry: ReliabilityTelemetry = ReliabilityTelemetry(),
 ) {
 
     suspend fun run(
@@ -38,11 +41,14 @@ class ReliabilityRuntime @Inject constructor(
         contextTokens: Int,
         updateLive: (String) -> Unit,
         onToken: () -> Unit = {},
-    ): String = if (usesTools) {
-        toolLoop(template, system, priorTurns, userText, params, contextTokens, updateLive, onToken)
-    } else {
-        val turns = priorTurns + ("user" to userText)
-        generateOnce(buildPrompt(template, system, turns, contextTokens), template.stopMarkers, params, updateLive, onToken)
+    ): String {
+        telemetry.guardedRuns.incrementAndGet()
+        return if (usesTools) {
+            toolLoop(template, system, priorTurns, userText, params, contextTokens, updateLive, onToken)
+        } else {
+            val turns = priorTurns + ("user" to userText)
+            generateOnce(buildPrompt(template, system, turns, contextTokens), template.stopMarkers, params, updateLive, onToken)
+        }
     }
 
     /**
@@ -61,6 +67,7 @@ class ReliabilityRuntime @Inject constructor(
         updateLive: (String) -> Unit,
         onToken: () -> Unit = {},
     ): String {
+        telemetry.playbookRuns.incrementAndGet()
         val ctx = Ctx(userText)
         var lastText = ""
 
@@ -88,6 +95,7 @@ class ReliabilityRuntime @Inject constructor(
                             }
                             val bad = NumericVerifier.fabricated(out, sources)
                             if (bad.isNotEmpty()) {
+                                telemetry.groundingRegens.incrementAndGet()
                                 val corrective = turns + ("assistant" to out) + ("user" to
                                     ("These numbers are NOT in the data and must not appear: " +
                                         bad.joinToString { it.toString() } +
@@ -170,6 +178,8 @@ class ReliabilityRuntime @Inject constructor(
         contextTokens: Int,
     ): String {
         val b = ContextBudgeter.fit(system, turns, contextTokens)
+        // fit returns the same references when nothing was trimmed.
+        if (b.systemPrompt !== system || b.turns !== turns) telemetry.contextTrims.incrementAndGet()
         return template.build(b.systemPrompt, b.turns)
     }
 
@@ -227,6 +237,7 @@ class ReliabilityRuntime @Inject constructor(
             if (call == null) {
                 // Looks like a botched JSON tool call → one corrective retry.
                 if (ToolCallParser.looksLikeBrokenToolCall(output) && iterations < MAX_TOOL_ITERATIONS) {
+                    telemetry.llmRetries.incrementAndGet()
                     turns += "assistant" to output
                     turns += "user" to
                         "That wasn't valid JSON. Reply with exactly ONE JSON object on its own, " +
@@ -241,6 +252,7 @@ class ReliabilityRuntime @Inject constructor(
             // it's stuck — ask once for a plain reply and stop looping.
             val sig = call.tool + "|" + call.args.toString()
             if (sig in executed) {
+                telemetry.dedupBreaks.incrementAndGet()
                 turns += "assistant" to output
                 turns += "user" to ("You already called ${call.tool} with those exact arguments and " +
                     "have the result above. Do NOT call it again. Write your final reply to the user " +
