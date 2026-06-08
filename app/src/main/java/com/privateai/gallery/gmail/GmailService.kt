@@ -181,7 +181,7 @@ class GmailService @Inject constructor(
             threadId = threadId,
             from = headers["from"] ?: "",
             subject = headers["subject"] ?: "(no subject)",
-            snippet = obj.optString("snippet"),
+            snippet = stripHtml(obj.optString("snippet")),
             date = headers["date"] ?: "",
             unread = "UNREAD" in labels,
             labelIds = labels,
@@ -233,8 +233,22 @@ class GmailService @Inject constructor(
         html.replace(Regex("<style.*?</style>", RegexOption.DOT_MATCHES_ALL), "")
             .replace(Regex("<script.*?</script>", RegexOption.DOT_MATCHES_ALL), "")
             .replace(Regex("<[^>]+>"), " ")
+            .let { decodeEntities(it) }
             .replace(Regex("[\\s\\u00A0]+"), " ")
             .trim()
+
+    /** Decodes the HTML entities Gmail leaves in snippets/bodies (&amp; &#39; &lt; …)
+     *  so they never surface as literal "&amp;"/"&#39;" in a summary. */
+    private fun decodeEntities(s: String): String {
+        var t = Regex("&#(\\d{1,6});").replace(s) { m ->
+            m.groupValues[1].toIntOrNull()?.let { Character.toChars(it).concatToString() } ?: m.value
+        }
+        t = Regex("&#x([0-9a-fA-F]{1,6});").replace(t) { m ->
+            m.groupValues[1].toIntOrNull(16)?.let { Character.toChars(it).concatToString() } ?: m.value
+        }
+        return t.replace("&nbsp;", " ").replace("&lt;", "<").replace("&gt;", ">")
+            .replace("&quot;", "\"").replace("&apos;", "'").replace("&amp;", "&")
+    }
 
     private fun JSONArray.toStringList(): List<String> = (0 until length()).map { getString(it) }
     private fun JSONArray.toJsonObjectList(): List<JSONObject> = (0 until length()).map { getJSONObject(it) }

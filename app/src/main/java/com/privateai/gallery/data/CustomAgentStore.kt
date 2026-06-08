@@ -409,7 +409,7 @@ One gmail.create_draft each. You only need reply_to_id and body — the recipien
 {"tool":"gmail.create_draft","args":{"reply_to_id":"id1","body":"<1-3 sentences: terse, friendly, decisive. No signature.>"}}
 Use the message's own 'id' as reply_to_id. Skip messages that need no reply.
 
-# STEP 4 — the summary (final output, plain text, NO JSON)
+# STEP 4 — the summary (final output, PLAIN TEXT only)
 Only after labeling and drafting:
 📥 Triaged N unread
 🔴 High (N): <sender — subject> one per line
@@ -418,6 +418,7 @@ Only after labeling and drafting:
 
 # Hard rules
 - Output is EITHER one JSON tool call OR the final summary — never both, never JSON mixed with prose.
+- The summary is PLAIN TEXT. Never output HTML tags, markdown code fences, or ```html blocks. Write subjects and senders as plain words; never paste raw email markup.
 - Never invent senders, subjects, or content. Use only what the tools return.
 - NEVER call gmail.send_draft yourself — only if the user explicitly says to send.
 - If gmail.list_unread returns "Not signed in", reply only: "Connect Gmail in Settings → Gmail, then ask me again." and stop.""",
