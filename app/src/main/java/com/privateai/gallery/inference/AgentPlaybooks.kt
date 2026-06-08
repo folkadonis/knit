@@ -11,9 +11,14 @@ import kotlinx.serialization.json.buildJsonObject
  * here (and all custom agents) runs guarded autonomy ([ReliabilityRuntime.run]).
  */
 object AgentPlaybooks {
+    // Email Triage intentionally runs GUARDED AUTONOMY, not a playbook: its
+    // pipeline needs a structured JSON classification ({high,low,drafts}) that
+    // small on-device models don't emit reliably in one shot (empty plan → 0/0/0
+    // results). The guarded loop (one tool call at a time, with typed schemas +
+    // dedup + budgeter) is more reliable on these models. Revisit a playbook once
+    // GBNF JSON-grammar is activated to force valid classification output.
     private val byId: Map<String, Playbook> = mapOf(
         "seed-money-coach" to moneyCoach(),
-        "seed-email-triage" to emailTriage(),
         "seed-daily-briefing" to dailyBriefing(),
     )
 
@@ -57,62 +62,6 @@ private fun moneyDays(userText: String): Int {
         "quarter" in t || "3 month" in t || "three month" in t || "90 day" in t -> 90
         "month" in t -> 30
         else -> 365
-    }
-}
-
-// ── Email Triage ─────────────────────────────────────────────────────────────
-// Framework reads the inbox, the model makes ONE classification decision (JSON),
-// and the framework applies the labels + drafts and writes a deterministic
-// summary — so it can't quit after the first tool or mislabel via a bad loop.
-
-private fun emailTriage(): Playbook = playbook {
-    tool("gmail.list_unread", bind = "inbox") { buildJsonObject { put("max", JsonPrimitive(10)) } }
-    branch({ it.hasError("inbox") }, then = {
-        finish { "Open Settings → Gmail and connect your account, then ask me to triage again." }
-    })
-    branch({ (it.int("inbox", "count") ?: 0) == 0 }, then = {
-        finish { "📭 Your unread inbox is clear — nothing to triage." }
-    })
-    render(bind = "inbox_text") { renderInbox(it.obj("inbox")!!) }
-    llmJson(bind = "plan") { ctx ->
-        "Classify each unread message below. Return ONLY this JSON object:\n" +
-            "{\"high\":[ids that are urgent — a real person needing a reply, a deadline/meeting/" +
-            "bill/security alert, boss/customer/co-founder/family], " +
-            "\"low\":[ids that are newsletters, marketing, or automated notices], " +
-            "\"drafts\":[{\"id\":\"<a high id that needs a reply>\",\"body\":\"<1-3 sentence reply: " +
-            "terse, friendly, decisive, no signature>\"}]}\n\nMessages:\n" + ctx.text("inbox_text")
-    }
-    branch({ it.strList("plan", "high").isNotEmpty() }, then = {
-        tool("gmail.set_priority", bind = "_hi") { ctx ->
-            buildJsonObject {
-                put("priority", JsonPrimitive("high"))
-                put("ids", JsonArray(ctx.strList("plan", "high").map { JsonPrimitive(it) }))
-            }
-        }
-    })
-    branch({ it.strList("plan", "low").isNotEmpty() }, then = {
-        tool("gmail.set_priority", bind = "_lo") { ctx ->
-            buildJsonObject {
-                put("priority", JsonPrimitive("low"))
-                put("ids", JsonArray(ctx.strList("plan", "low").map { JsonPrimitive(it) }))
-            }
-        }
-    })
-    forEach({ it.arr("plan", "drafts") }) { draft ->
-        tool("gmail.create_draft", bind = "_draft") {
-            buildJsonObject {
-                draft["id"]?.let { put("reply_to_id", it) }
-                draft["body"]?.let { put("body", it) }
-            }
-        }
-    }
-    finish { ctx ->
-        val high = ctx.strList("plan", "high").size
-        val low = ctx.strList("plan", "low").size
-        val drafts = ctx.arr("plan", "drafts").size
-        "📥 Triaged your unread inbox\n🔴 High priority: $high\n🟢 Low priority: $low\n" +
-            "✍️ Drafts ready: $drafts" +
-            if (drafts > 0) " — review and send them from Gmail → Drafts." else "."
     }
 }
 
@@ -170,15 +119,6 @@ fun renderBriefing(ctx: Ctx): String = buildString {
     appendLine("WEATHER: " + if (w != null) cap(w.toString(), 400) else "(city unknown — the user can say \"remember my city is X\")")
     appendLine("NEWS: " + cap(ctx.obj("news")?.toString() ?: "(none)", 700))
 }.trim()
-
-/** Renders the unread listing into a compact, id-tagged block for classification. */
-fun renderInbox(inbox: JsonObject): String {
-    val msgs = inbox["messages"] as? JsonArray ?: return "(no messages)"
-    return msgs.joinToString("\n") { el ->
-        val o = el as JsonObject
-        "• id=${o.strOf("id")} | ${o.strOf("email")} | ${o.strOf("subject")} — ${o.strOf("snippet")?.take(120)}"
-    }
-}
 
 private fun JsonObject.numOf(key: String): String? =
     (this[key] as? JsonPrimitive)?.content

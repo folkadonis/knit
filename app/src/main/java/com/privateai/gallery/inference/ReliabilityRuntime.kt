@@ -154,7 +154,9 @@ class ReliabilityRuntime @Inject constructor(
     /** Extracts the first balanced {…} object from model output (tolerating code
      *  fences and surrounding prose). Null if none parses. */
     private fun parseJsonObject(text: String): JsonObject? {
-        val cleaned = text.replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "").trim()
+        val cleaned = text
+            .replace(Regex("<think>[\\s\\S]*?</think>", RegexOption.IGNORE_CASE), "")
+            .replace(Regex("```(?:json)?", RegexOption.IGNORE_CASE), "").trim()
         val start = cleaned.indexOf('{')
         if (start < 0) return null
         var depth = 0; var inStr = false; var esc = false; var end = -1
