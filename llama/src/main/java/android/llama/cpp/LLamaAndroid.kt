@@ -48,7 +48,7 @@ class LLamaAndroid {
     private external fun backend_free()
     private external fun new_batch(nTokens: Int, embd: Int, nSeqMax: Int): Long
     private external fun free_batch(batch: Long)
-    private external fun new_sampler(temperature: Float, topK: Int, topP: Float, repeatPenalty: Float): Long
+    private external fun new_sampler(model: Long, temperature: Float, topK: Int, topP: Float, repeatPenalty: Float, grammar: String): Long
     private external fun free_sampler(sampler: Long)
     private external fun bench_model(
         context: Long,
@@ -126,12 +126,16 @@ class LLamaAndroid {
         topP: Float = 0.95f,
         repeatPenalty: Float = 1.1f,
         maxTokens: Int = 2048,
+        // Optional GBNF grammar to constrain output (e.g. force valid JSON). Empty
+        // = unconstrained (the default). Live callers don't pass one yet; enabling
+        // it needs on-device validation.
+        grammar: String = "",
     ): Flow<String> = flow {
         when (val state = threadLocalState.get()) {
             is State.Loaded -> {
                 // Build a fresh sampler from this turn's params (cheap; also
                 // resets the repeat-penalty window per turn, which is correct).
-                val sampler = new_sampler(temperature, topK, topP, repeatPenalty)
+                val sampler = new_sampler(state.model, temperature, topK, topP, repeatPenalty, grammar)
                 if (sampler == 0L) throw IllegalStateException("new_sampler() failed")
                 try {
                     // completion_init evaluates the prompt and returns its token count.

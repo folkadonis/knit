@@ -337,11 +337,28 @@ Java_android_llama_cpp_LLamaAndroid_free_1batch(JNIEnv *, jobject, jlong batch_p
 extern "C"
 JNIEXPORT jlong JNICALL
 Java_android_llama_cpp_LLamaAndroid_new_1sampler(
-        JNIEnv *, jobject,
-        jfloat temperature, jint top_k, jfloat top_p, jfloat repeat_penalty) {
+        JNIEnv * env, jobject,
+        jlong model_pointer,
+        jfloat temperature, jint top_k, jfloat top_p, jfloat repeat_penalty,
+        jstring grammar_str) {
     auto sparams = llama_sampler_chain_default_params();
     sparams.no_perf = true;
     llama_sampler * smpl = llama_sampler_chain_init(sparams);
+
+    // Optional GBNF grammar constraint. Empty string = no grammar (the default
+    // live path), so behaviour is unchanged unless a grammar is explicitly passed.
+    // Added first so it masks invalid tokens before the other samplers choose.
+    if (grammar_str != nullptr) {
+        const char * g = env->GetStringUTFChars(grammar_str, nullptr);
+        if (g != nullptr && g[0] != '\0') {
+            const auto model = reinterpret_cast<llama_model *>(model_pointer);
+            const auto vocab = llama_model_get_vocab(model);
+            llama_sampler * gsmpl = llama_sampler_init_grammar(vocab, g, "root");
+            if (gsmpl != nullptr) llama_sampler_chain_add(smpl, gsmpl);
+            else LOGe("new_sampler(): grammar parse failed; continuing without it");
+        }
+        if (g != nullptr) env->ReleaseStringUTFChars(grammar_str, g);
+    }
 
     if (temperature <= 0.0f) {
         // Deterministic: pick the most likely token every step.
