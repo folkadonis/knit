@@ -134,6 +134,25 @@ class McpClientTest {
     }
 
     @Test
+    fun `toolsList skips a malformed entry missing a name`() = kotlinx.coroutines.test.runTest {
+        val listResponse = buildJsonObject {
+            put("tools", kotlinx.serialization.json.JsonArray(listOf(
+                buildJsonObject { put("name", "good"); put("description", "ok") },
+                buildJsonObject { put("description", "no name here") }, // malformed → skipped
+            )))
+        }
+        val transport = FakeTransport(mapOf(
+            "initialize" to buildJsonObject { put("protocolVersion", "2024-11-05") },
+            "tools/list" to listResponse,
+        ))
+        val client = McpClient(transport)
+        client.initialize()
+        val tools = client.toolsList()
+        assertThat(tools).hasSize(1)
+        assertThat(tools.single().name).isEqualTo("good")
+    }
+
+    @Test
     fun `callTool joins text parts into McpResult`() = kotlinx.coroutines.test.runTest {
         val transport = makeTransport()
         val client = McpClient(transport)

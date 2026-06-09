@@ -61,10 +61,13 @@ class McpClient(private val transport: McpTransport) {
     suspend fun toolsList(): List<McpTool> {
         val result = transport.rpc("tools/list", null)
         val toolsArray = result.jsonObject["tools"]?.jsonArray ?: return emptyList()
-        return toolsArray.map { element ->
-            val obj = element.jsonObject
-            val name = obj["name"]!!.jsonPrimitive.content
-            val description = obj["description"]?.jsonPrimitive?.content ?: ""
+        // Lenient: skip a malformed entry (e.g. missing name) rather than abort the
+        // whole list — one bad tool shouldn't sink the server's other tools.
+        return toolsArray.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val name = (obj["name"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            val description = (obj["description"] as? JsonPrimitive)?.content ?: ""
             val inputSchema = obj["inputSchema"]?.jsonObject ?: JsonObject(emptyMap())
             McpTool(name = name, description = description, inputSchema = inputSchema)
         }
