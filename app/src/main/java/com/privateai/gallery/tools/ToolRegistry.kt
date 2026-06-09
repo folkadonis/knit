@@ -78,7 +78,7 @@ class RealToolRegistry @Inject constructor(
 ) : ToolRegistry {
     private val json = Json { ignoreUnknownKeys = true }
 
-    val tools: Map<String, Tool> = listOf(
+    private val localTools: Map<String, Tool> = listOf(
         // Existing core tools
         timeNow(),
         calculator(),
@@ -151,6 +151,30 @@ class RealToolRegistry @Inject constructor(
         gmailCreateDraftTool(gmail),
         gmailSendDraftTool(gmail, gmailSendGate),
     ).associateBy { it.name }
+
+    /** Dynamic tools injected from connected MCP servers (Phase C will populate this). */
+    @Volatile private var mcpTools: Map<String, Tool> = emptyMap()
+
+    /**
+     * Unified view of all tools: local built-ins merged with any MCP-sourced tools.
+     * When [mcpTools] is empty (the default) this is identical to [localTools], so
+     * all existing callers ([dispatch], [suggestTools], [generatedToolDocs]) continue
+     * to work without any change to their bodies.
+     *
+     * If a local and an MCP tool share the same name, the MCP tool wins (right-hand
+     * side of `+` takes precedence), allowing servers to shadow built-ins if needed.
+     */
+    val tools: Map<String, Tool>
+        get() = if (mcpTools.isEmpty()) localTools else localTools + mcpTools
+
+    /**
+     * Replaces the set of MCP-sourced tools with [list].
+     * Called by the MCP session manager (Phase C) when a server connects or
+     * disconnects. Thread-safe via [@Volatile] on the backing field.
+     */
+    fun setMcpTools(list: List<Tool>) {
+        mcpTools = list.associateBy { it.name }
+    }
 
     /**
      * Executes a tool call. Errors are returned as `{"error":"..."}` rather
