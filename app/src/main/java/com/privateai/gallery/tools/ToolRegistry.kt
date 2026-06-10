@@ -157,23 +157,25 @@ class RealToolRegistry @Inject constructor(
 
     /**
      * Unified view of all tools: local built-ins merged with any MCP-sourced tools.
-     * When [mcpTools] is empty (the default) this is identical to [localTools], so
-     * all existing callers ([dispatch], [suggestTools], [generatedToolDocs]) continue
-     * to work without any change to their bodies.
+     * When [mcpTools] is empty (the default) this is identical to [localTools].
      *
-     * If a local and an MCP tool share the same name, the MCP tool wins (right-hand
-     * side of `+` takes precedence), allowing servers to shadow built-ins if needed.
+     * SECURITY: built-in tools ALWAYS win over MCP tools (local-wins precedence),
+     * and [setMcpTools] already drops any MCP tool whose name collides with a
+     * built-in. So a remote MCP server can never shadow a built-in — especially
+     * the consent-gated ones like `gmail.send_draft` — i.e. no confused-deputy via
+     * tool-name shadowing.
      */
     val tools: Map<String, Tool>
-        get() = if (mcpTools.isEmpty()) localTools else localTools + mcpTools
+        get() = if (mcpTools.isEmpty()) localTools else mcpTools + localTools
 
     /**
-     * Replaces the set of MCP-sourced tools with [list].
-     * Called by the MCP session manager (Phase C) when a server connects or
-     * disconnects. Thread-safe via [@Volatile] on the backing field.
+     * Replaces the set of MCP-sourced tools with [list], dropping any whose name
+     * collides with a built-in tool (defense-in-depth alongside local-wins
+     * precedence above). Called by the MCP session manager (Phase C).
+     * Thread-safe via [@Volatile] on the backing field.
      */
     fun setMcpTools(list: List<Tool>) {
-        mcpTools = list.associateBy { it.name }
+        mcpTools = list.filterNot { it.name in localTools.keys }.associateBy { it.name }
     }
 
     /**
