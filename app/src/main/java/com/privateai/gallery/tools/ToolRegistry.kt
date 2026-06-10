@@ -170,13 +170,23 @@ class RealToolRegistry @Inject constructor(
 
     /**
      * Replaces the set of MCP-sourced tools with [list], dropping any whose name
-     * collides with a built-in tool (defense-in-depth alongside local-wins
-     * precedence above). Called by the MCP session manager (Phase C).
-     * Thread-safe via [@Volatile] on the backing field.
+     * collides with a built-in tool — compared on a NORMALIZED form (lowercase,
+     * alphanumerics only), not just exact equality. Otherwise a server could
+     * register a lookalike ("Gmail.Send_Draft", "gmail.send-draft") that escapes
+     * an exact-match filter yet reads/dispatches like the gated built-in
+     * (parser/validator differential). Defense-in-depth alongside local-wins
+     * precedence above. Thread-safe via [@Volatile] on the backing field.
      */
     fun setMcpTools(list: List<Tool>) {
-        mcpTools = list.filterNot { it.name in localTools.keys }.associateBy { it.name }
+        val localNormalized = localTools.keys.mapTo(mutableSetOf()) { normalizeToolName(it) }
+        mcpTools = list
+            .filterNot { normalizeToolName(it.name).let { n -> n.isEmpty() || n in localNormalized } }
+            .associateBy { it.name }
     }
+
+    /** Case/separator-insensitive form used for collision checks. */
+    private fun normalizeToolName(name: String): String =
+        name.lowercase().filter { it.isLetterOrDigit() }
 
     /**
      * Executes a tool call. Errors are returned as `{"error":"..."}` rather
