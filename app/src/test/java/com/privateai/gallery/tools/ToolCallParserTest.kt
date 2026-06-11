@@ -98,8 +98,8 @@ class ToolCallParserTest {
     fun `maps underscore short forms to canonical`() {
         assertThat(ToolCallParser.parse("""{"tool":"send_draft","args":{"draft_id":"r1"}}""")!!.tool)
             .isEqualTo("gmail.send_draft")
-        assertThat(ToolCallParser.parse("""{"tool":"read_transactions","args":{"days":365}}""")!!.tool)
-            .isEqualTo("sms.read_transactions")
+        assertThat(ToolCallParser.parse("""{"tool":"read_transactions","args":{}}""")!!.tool)
+            .isEqualTo("statement.analyze")
         assertThat(ToolCallParser.parse("""{"tool":"calendar_read","args":{}}""")!!.tool)
             .isEqualTo("calendar_read")
     }

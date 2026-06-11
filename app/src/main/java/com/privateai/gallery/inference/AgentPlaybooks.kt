@@ -26,42 +26,31 @@ object AgentPlaybooks {
 }
 
 // ── Money Coach ──────────────────────────────────────────────────────────────
-// Deterministic: the framework reads transaction SMS, renders the hard figures,
-// and the model only writes the judgment around them — grounded so it cannot
-// fabricate a number.
+// Deterministic: the framework parses the user's UPLOADED bank statement (the
+// active document — ideally the last 6 months), renders the hard figures, and
+// the model only writes the judgment around them — grounded so it cannot
+// fabricate a number. No SMS permission involved; everything stays on-device.
 
 private fun moneyCoach(): Playbook = playbook {
-    tool("sms.read_transactions", bind = "txns") { ctx ->
-        buildJsonObject { put("days", JsonPrimitive(moneyDays(ctx.userText))) }
-    }
+    tool("statement.analyze", bind = "txns")
     branch({ it.hasError("txns") }, then = {
         finish {
-            "I need SMS access to read your transaction alerts — tap Allow on the prompt " +
-                "(everything is analysed on your phone, nothing is uploaded), then ask me again."
+            "I need your bank statement first. Upload it in Settings → Documents (PDF or text — " +
+                "ideally the last 6 months), then ask me again. It's analysed entirely on your phone; " +
+                "nothing is uploaded anywhere."
         }
     })
     branch({ (it.int("txns", "transaction_count") ?: 0) == 0 }, then = {
         finish {
-            "I didn't find any bank/UPI transaction SMS to analyse in that period. Check that " +
-                "your bank's SMS alerts aren't deleted, or paste a statement and I'll work from that."
+            "I couldn't recognise transactions in that document. Make sure the active document in " +
+                "Settings → Documents is a bank statement (rows with a date and amounts) — a " +
+                "text-based PDF works best."
         }
     })
     render(bind = "facts") { renderMoneyFacts(it.obj("txns")!!) }
     llm(groundFrom = listOf("txns")) { ctx ->
         "Using ONLY these figures (all in ₹), write the spending analysis. Copy every amount " +
             "exactly — never invent, round, or recompute a number.\n\n" + ctx.text("facts")
-    }
-}
-
-/** Picks the lookback window from the user's phrasing; defaults to a full year
- *  so annual subscriptions are caught. */
-private fun moneyDays(userText: String): Int {
-    val t = userText.lowercase()
-    return when {
-        "week" in t -> 7
-        "quarter" in t || "3 month" in t || "three month" in t || "90 day" in t -> 90
-        "month" in t -> 30
-        else -> 365
     }
 }
 

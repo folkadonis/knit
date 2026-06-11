@@ -1199,11 +1199,7 @@ private fun ChattingScreen(
         }
 
         Box(modifier = Modifier.weight(1f)) {
-            // Money Coach reads transaction SMS — prompt for the permission up front.
-            ChatScreen(
-                examples = agent.examples,
-                requestsSms = agent.agentId == "seed-money-coach",
-            )
+            ChatScreen(examples = agent.examples)
         }
     }
 }

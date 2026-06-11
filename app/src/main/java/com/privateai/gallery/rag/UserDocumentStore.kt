@@ -150,6 +150,18 @@ class UserDocumentStore @Inject constructor(
         id
     }
 
+    /** Decrypted full text of the active document, or null if none/unreadable.
+     *  Used by tools that analyse the uploaded doc directly (e.g. the bank-
+     *  statement analyser) rather than going through RAG retrieval. */
+    suspend fun activeText(): String? = withContext(Dispatchers.IO) {
+        lock.withLock {
+            val id = _library.value.activeId ?: return@withLock null
+            val file = docFile(id)
+            if (!file.exists()) return@withLock null
+            runCatching { readEncrypted(file) }.getOrNull()?.takeIf { it.isNotBlank() }
+        }
+    }
+
     /** Sets the active document. No-op if [id] isn't in the library. */
     suspend fun setActive(id: String) = withContext(Dispatchers.IO) {
         lock.withLock {

@@ -75,6 +75,7 @@ class RealToolRegistry @Inject constructor(
     private val conversations: ConversationStore,
     private val gmail: GmailService,
     private val gmailSendGate: SendConsentGate,
+    private val userDocs: com.privateai.gallery.rag.UserDocumentStore,
 ) : ToolRegistry {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -115,8 +116,9 @@ class RealToolRegistry @Inject constructor(
         calendarReadTool(context),
         calendarAddTool(context),
         contactsSearchTool(context),
-        // SMS — on-device financial transaction analysis (permission-gated)
-        smsReadTransactionsTool(context),
+        // Bank-statement analysis — parses the uploaded statement on-device
+        // (replaced the READ_SMS path: no restricted permission, richer data)
+        statementAnalyzeTool(userDocs),
         // File operations
         fileReadTool(context),
         fileWriteTool(context),

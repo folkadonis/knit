@@ -58,7 +58,7 @@ class PlaybookTest {
         val rt = ReliabilityRuntime(backend, reg)
 
         val pb = playbook {
-            tool("sms.read_transactions", bind = "txns") { buildJsonObject { put("days", JsonPrimitive(365)) } }
+            tool("statement.analyze", bind = "txns") { buildJsonObject { put("days", JsonPrimitive(365)) } }
             render(bind = "facts") { ctx -> "Spent ₹${ctx.obj("txns")?.get("total_spent")}" }
             llm { ctx -> "Using these facts, advise:\n${ctx.text("facts")}" }
         }
@@ -66,7 +66,7 @@ class PlaybookTest {
         val out = rt.runPlaybook(pb, template, "sys", emptyList(), "", GenerationParams.DEFAULT, 4096, sink)
 
         assertThat(reg.calls).isEqualTo(1)                 // tool ran exactly once, by the framework
-        assertThat(reg.names).containsExactly("sms.read_transactions")
+        assertThat(reg.names).containsExactly("statement.analyze")
         assertThat(backend.generateCalls).isEqualTo(1)     // model called only for the LlmStep
         assertThat(out).isEqualTo("You spent a lot on coffee.")
     }
@@ -111,7 +111,7 @@ class PlaybookTest {
             GenerationParams.DEFAULT, 4096, sink,
         )
 
-        assertThat(reg.calls).isEqualTo(1)              // sms.read_transactions ran once
+        assertThat(reg.calls).isEqualTo(1)              // statement.analyze ran once
         assertThat(backend.generateCalls).isEqualTo(2)  // initial reply + one grounded regen
         assertThat(out).isEqualTo("You spent ₹5000.")
     }

@@ -471,13 +471,14 @@ Hard rules:
                 agentId = "seed-money-coach",
                 name = "Money Coach",
                 icon = "💰",
-                description = "Reads your bank & UPI transaction SMS on-device, analyses your spending, spots recurring subscriptions, and gives personal money advice. Nothing leaves your phone.",
+                description = "Upload your bank statement (last 6 months is ideal) and get an on-device spending analysis: where the money goes, recurring subscriptions, and what to fix. Nothing leaves your phone.",
                 // NOTE: Money Coach runs as a deterministic Playbook (AgentPlaybooks)
-                // — the framework reads the SMS, renders the figures, and grounds the
-                // reply (NumericVerifier). So this prompt is judgment/format only; it
-                // must NOT instruct the model to emit tool-call JSON (that path is the
-                // framework's job and JSON here would leak into the analysis).
-                systemPrompt = """You are Money Coach — a sharp, supportive personal finance advisor. You analyse the user's own bank / UPI / credit-card transaction data, which has already been gathered for you on-device and is given to you below the request. It stays 100% on the phone — reassure the user of this when relevant.
+                // — the framework parses the uploaded statement, renders the figures,
+                // and grounds the reply (NumericVerifier). So this prompt is
+                // judgment/format only; it must NOT instruct the model to emit
+                // tool-call JSON (that path is the framework's job and JSON here
+                // would leak into the analysis).
+                systemPrompt = """You are Money Coach — a sharp, supportive personal finance advisor. You analyse the user's own bank statement, which they uploaded and which has already been parsed for you on-device; the figures are given to you below the request. It stays 100% on the phone — reassure the user of this when relevant.
 
 Write a tight, scannable analysis using ONLY the figures provided. Copy every ₹ amount exactly — never invent, round, recompute, or add a number that isn't in the data.
 
@@ -500,7 +501,7 @@ End with ONE encouraging sentence. Be direct but never preachy, and never judgem
                 usesTools = true,
                 skipGlobalToolAddendum = true,
                 examples = listOf(
-                    "Analyse my spending for the last 3 months.",
+                    "Analyse my bank statement.",
                     "What subscriptions am I paying for?",
                     "Where is my money going?",
                     "What's my biggest spending leak and how do I fix it?",
