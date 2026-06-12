@@ -82,6 +82,7 @@ class MainViewModel @Inject constructor(
     private val favoriteAgents: com.privateai.gallery.data.FavoriteAgents,
     private val customAgentStore: CustomAgentStore,
     private val knowledge: KnowledgeAugmenter,
+    private val mcpSession: com.privateai.gallery.mcp.McpSessionManager,
 ) : ViewModel() {
 
     /** Set of agent IDs the user has starred. UI sorts these to the top. */
@@ -171,6 +172,12 @@ class MainViewModel @Inject constructor(
         viewModelScope.launch {
             val knownIds = customAgentStore.agents.value.map { it.agentId }.toSet()
             conversations.deleteOrphanedSessions(knownIds)
+        }
+        // Connect any user-enabled MCP servers so their tools are available to
+        // agents. No-op (clears tools) while the global switch is off — the
+        // default — so a fresh install does zero network here.
+        viewModelScope.launch {
+            runCatching { mcpSession.refresh() }
         }
     }
 

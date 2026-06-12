@@ -1650,6 +1650,8 @@ private fun SettingsScreen(
 
         GmailConnectSection()
 
+        McpSection()
+
         VoiceSection()
 
         // Agents management section
@@ -1849,6 +1851,116 @@ private fun GmailConnectSection() {
                 enabled = hasClientId,
                 label = if (hasClientId) "Connect Gmail" else "Save a Client ID first",
             )
+        }
+    }
+}
+
+/** Connections (MCP) — opt-in remote MCP servers whose tools merge into the
+ *  registry. Clearly labelled: calls to these tools leave the phone. */
+@Composable
+private fun McpSection() {
+    val vm: McpSettingsViewModel = hiltViewModel()
+    val enabled by vm.enabled.collectAsState()
+    val servers by vm.servers.collectAsState()
+    val statuses by vm.statuses.collectAsState()
+    val busy by vm.busy.collectAsState()
+    var name by remember { mutableStateOf("") }
+    var url by remember { mutableStateOf("") }
+    var token by remember { mutableStateOf("") }
+    var addError by remember { mutableStateOf<String?>(null) }
+
+    SettingsSection("Connections (MCP)") {
+        Text(
+            "Connect remote MCP servers (Slack, GitHub, Notion, your own…) and their tools become " +
+                "available to agents. ⚠ Unlike everything else in Knit, calls to these tools send " +
+                "data to that server. Off by default; tokens are stored encrypted.",
+            style = KnitTheme.typography.caption,
+            color = KnitTheme.colors.smoke,
+        )
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Enable MCP connections", style = KnitTheme.typography.body, color = KnitTheme.colors.ink)
+                Text(
+                    "Off = Knit stays fully on-device",
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.smoke,
+                )
+            }
+            Switch(checked = enabled, onCheckedChange = { vm.setEnabled(it) })
+        }
+
+        if (enabled) {
+            servers.forEach { server ->
+                val status = statuses.firstOrNull { it.name == server.name }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(server.name, style = KnitTheme.typography.body, color = KnitTheme.colors.ink)
+                        Text(server.url, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+                        if (server.enabled && status != null) {
+                            Text(
+                                if (status.error != null) "⚠ ${status.error}"
+                                else "Connected · ${status.toolCount} tools",
+                                style = KnitTheme.typography.caption,
+                                color = if (status.error != null) MaterialTheme.colorScheme.error
+                                else KnitTheme.colors.plum900,
+                            )
+                        }
+                    }
+                    Switch(checked = server.enabled, onCheckedChange = { vm.setServerEnabled(server.id, it) })
+                    KnitOutlinedButton(onClick = { vm.removeServer(server.id) }, label = "Remove")
+                }
+            }
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                singleLine = true,
+                label = { Text("Name", style = KnitTheme.typography.caption) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                singleLine = true,
+                label = { Text("Server URL (https://…)", style = KnitTheme.typography.caption) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = token,
+                onValueChange = { token = it },
+                singleLine = true,
+                label = { Text("Bearer token (optional)", style = KnitTheme.typography.caption) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                KnitOutlinedButton(
+                    onClick = {
+                        addError = vm.addServer(name, url, token)
+                        if (addError == null) { name = ""; url = ""; token = "" }
+                    },
+                    enabled = url.isNotBlank(),
+                    label = "Add server",
+                )
+                KnitOutlinedButton(
+                    onClick = { vm.refresh() },
+                    enabled = !busy && servers.any { it.enabled },
+                    label = if (busy) "Connecting…" else "Reconnect",
+                )
+            }
+            addError?.let {
+                Text(it, style = KnitTheme.typography.caption, color = MaterialTheme.colorScheme.error)
+            }
         }
     }
 }

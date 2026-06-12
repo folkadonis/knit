@@ -46,6 +46,8 @@ class McpClient(private val transport: McpTransport) {
         val result = transport.rpc("initialize", params)
         protocolVersion = result.jsonObject["protocolVersion"]?.jsonPrimitive?.content
             ?: PROTOCOL_VERSION
+        // Spec-required acknowledgement; no-op on transports that don't need it.
+        transport.notify("notifications/initialized")
     }
 
     /**

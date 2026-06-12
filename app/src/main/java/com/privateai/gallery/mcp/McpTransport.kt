@@ -26,6 +26,13 @@ interface McpTransport {
      * @throws Exception       for transport-level failures (network, timeout, etc.).
      */
     suspend fun rpc(method: String, params: JsonObject?): JsonElement
+
+    /**
+     * Sends a JSON-RPC notification (no id, no response expected) — e.g. the
+     * spec-required `notifications/initialized` after the handshake. Default
+     * no-op so in-memory/test transports don't need to care.
+     */
+    suspend fun notify(method: String, params: JsonObject? = null) {}
 }
 
 /** Thrown when the MCP server returns a JSON-RPC error object. */
