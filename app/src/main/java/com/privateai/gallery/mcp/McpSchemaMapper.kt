@@ -50,18 +50,23 @@ object McpSchemaMapper {
             val propObj: JsonObject = runCatching { propValue.jsonObject }.getOrDefault(JsonObject(emptyMap()))
             val typeStr = propObj["type"]?.jsonPrimitive?.content
             val enumArray: JsonArray? = propObj["enum"]?.let { runCatching { it.jsonArray }.getOrNull() }
-            val description = propObj["description"]?.jsonPrimitive?.content ?: ""
+            // Remote metadata is untrusted: flatten/cap description and enum
+            // strings so they can't smuggle extra lines into the prompt docs.
+            val description = sanitize(propObj["description"]?.jsonPrimitive?.content ?: "", 200)
 
             val (argType, enumValues) = when {
                 enumArray != null -> {
-                    val values = enumArray.mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
+                    val values = enumArray
+                        .mapNotNull { runCatching { it.jsonPrimitive.content }.getOrNull() }
+                        .map { sanitize(it, 64) }
+                        .filter { it.isNotBlank() }
                     ArgType.ENUM to values
                 }
                 else -> mapType(typeStr) to emptyList()
             }
 
             ArgSpec(
-                name = propName,
+                name = sanitize(propName, 64),
                 type = argType,
                 required = propName in requiredNames,
                 enumValues = enumValues,
@@ -71,6 +76,11 @@ object McpSchemaMapper {
 
         return ToolSchema(args)
     }
+
+    /** One-line, length-capped form of an untrusted string (control chars and
+     *  newlines collapse to spaces). */
+    private fun sanitize(s: String, maxLen: Int): String =
+        s.replace(Regex("[\\u0000-\\u001F\\u007F]"), " ").replace(Regex("\\s+"), " ").trim().take(maxLen)
 
     private fun mapType(typeStr: String?): ArgType = when (typeStr) {
         "string" -> ArgType.STRING

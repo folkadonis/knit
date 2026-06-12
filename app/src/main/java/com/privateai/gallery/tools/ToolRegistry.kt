@@ -52,15 +52,30 @@ fun generateToolDocs(tools: List<Tool>, compact: Boolean): String =
     tools.filter { it.schema.args.isNotEmpty() }
         .joinToString("\n") { it.schema.toPromptDoc(it.name, it.description, compact) }
 
+/** Strict identifier shape for MCP-supplied tool names. Anything else is
+ *  dropped at registration — remote metadata is untrusted input. */
+val MCP_TOOL_NAME_RE = Regex("""^[A-Za-z0-9_.\-]{1,64}$""")
+
+/** Flattens untrusted text to one prompt-safe line: control chars and newlines
+ *  become spaces, whitespace collapses — so server-supplied metadata can't
+ *  inject extra lines/sections into the system prompt. */
+fun sanitizePromptLine(s: String): String =
+    s.replace(Regex("[\\u0000-\\u001F\\u007F]"), " ").replace(Regex("\\s+"), " ").trim()
+
 /**
  * Prompt docs for DYNAMIC (MCP) tools. Unlike [generateToolDocs] this includes
  * tools with no declared args — a remote tool with an empty inputSchema is
- * still callable and must be advertised to the model.
+ * still callable and must be advertised to the model. All server-supplied text
+ * is sanitized to a single line (prompt-injection defense).
  */
 fun mcpDocsFor(tools: Collection<Tool>, compact: Boolean): String =
     tools.joinToString("\n") { t ->
-        if (t.schema.args.isNotEmpty()) t.schema.toPromptDoc(t.name, t.description, compact)
-        else "- ${t.name}() — ${t.description.take(if (compact) 60 else 140)}"
+        val desc = sanitizePromptLine(t.description).take(if (compact) 60 else 140)
+        if (t.schema.args.isNotEmpty()) {
+            sanitizePromptLine(t.schema.toPromptDoc(t.name, desc, compact))
+        } else {
+            "- ${t.name}() — $desc"
+        }
     }
 
 /** Dispatcher for tool calls. Interface so unit tests can stub. */
@@ -197,6 +212,9 @@ class RealToolRegistry @Inject constructor(
     fun setMcpTools(list: List<Tool>) {
         val localNormalized = localTools.keys.mapTo(mutableSetOf()) { normalizeToolName(it) }
         mcpTools = list
+            // Untrusted remote metadata: only strictly-shaped names are accepted
+            // (no whitespace/control chars that could break prompts or parsing).
+            .filter { MCP_TOOL_NAME_RE.matches(it.name) }
             .filterNot { normalizeToolName(it.name).let { n -> n.isEmpty() || n in localNormalized } }
             .associateBy { it.name }
     }
