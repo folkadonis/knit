@@ -52,9 +52,24 @@ fun generateToolDocs(tools: List<Tool>, compact: Boolean): String =
     tools.filter { it.schema.args.isNotEmpty() }
         .joinToString("\n") { it.schema.toPromptDoc(it.name, it.description, compact) }
 
+/**
+ * Prompt docs for DYNAMIC (MCP) tools. Unlike [generateToolDocs] this includes
+ * tools with no declared args — a remote tool with an empty inputSchema is
+ * still callable and must be advertised to the model.
+ */
+fun mcpDocsFor(tools: Collection<Tool>, compact: Boolean): String =
+    tools.joinToString("\n") { t ->
+        if (t.schema.args.isNotEmpty()) t.schema.toPromptDoc(t.name, t.description, compact)
+        else "- ${t.name}() — ${t.description.take(if (compact) 60 else 140)}"
+    }
+
 /** Dispatcher for tool calls. Interface so unit tests can stub. */
 interface ToolRegistry {
     suspend fun dispatch(name: String, args: JsonObject): JsonObject
+
+    /** Prompt docs for the currently connected MCP tools; empty when none.
+     *  Default empty so test stubs don't need to care. */
+    fun mcpToolDocs(compact: Boolean): String = ""
 }
 
 /**
@@ -189,6 +204,9 @@ class RealToolRegistry @Inject constructor(
     /** Case/separator-insensitive form used for collision checks. */
     private fun normalizeToolName(name: String): String =
         name.lowercase().filter { it.isLetterOrDigit() }
+
+    /** Docs for the currently connected MCP tools, for the dynamic addendum. */
+    override fun mcpToolDocs(compact: Boolean): String = mcpDocsFor(mcpTools.values, compact)
 
     /**
      * Executes a tool call. Errors are returned as `{"error":"..."}` rather

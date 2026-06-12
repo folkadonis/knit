@@ -9,6 +9,7 @@ import com.privateai.gallery.inference.LoadedModelState
 import com.privateai.gallery.inference.ReliabilityRuntime
 import com.privateai.gallery.rag.KnowledgeAugmenter
 import com.privateai.gallery.tools.CloudToolsAccess
+import com.privateai.gallery.tools.ToolRegistry
 import com.privateai.gallery.tools.ARTIFACTS_PROMPT_ADDENDUM
 import com.privateai.gallery.tools.ON_DEVICE_TOOLS_ADDENDUM
 import com.privateai.gallery.tools.WEB_SEARCH_PROMPT_ADDENDUM
@@ -66,6 +67,7 @@ class ChatViewModel @Inject constructor(
     private val voiceAssistant: com.privateai.gallery.voice.VoiceAssistant,
     private val generationSettings: com.privateai.gallery.inference.GenerationSettings,
     private val runtime: ReliabilityRuntime,
+    private val tools: ToolRegistry,
 ) : ViewModel() {
 
     /** Reply text from the agent, for hands-free voice mode. */
@@ -161,6 +163,21 @@ class ChatViewModel @Inject constructor(
         activeJob?.cancel()
     }
 
+    /**
+     * The tool cheat-sheet appended to a tool-using agent's system prompt.
+     * Curated agents (skipGlobalToolAddendum) get nothing — including no MCP
+     * tools, which keeps pipeline agents' tool surface fixed (the per-agent
+     * allow-listing policy). MCP docs are generated per turn, so tools from a
+     * freshly connected server show up on the next message without a restart.
+     */
+    private fun buildToolsAddendum(): String {
+        if (!currentUsesTools || currentSkipGlobalToolAddendum) return ""
+        val mcpDocs = tools.mcpToolDocs(compact = true)
+        val mcpSection = if (mcpDocs.isBlank()) "" else
+            "\n\nCONNECTED TOOLS (from MCP servers the user linked in Settings; calls go to that server):\n$mcpDocs\n"
+        return ON_DEVICE_TOOLS_ADDENDUM + mcpSection
+    }
+
     /** Renders the active session as a markdown transcript suitable for
      *  ACTION_SEND. Returns an empty string if no session is active or it has
      *  no turns yet. */
@@ -235,7 +252,7 @@ class ChatViewModel @Inject constructor(
         // user flipped Cloud tools off in Settings, in-chat toggles are inert
         // (the tool itself will also return the disabled error).
         val webOn = webSearchPerSession[key] == true && cloud.enabled.value
-        val toolsAddendum = if (currentUsesTools && !currentSkipGlobalToolAddendum) ON_DEVICE_TOOLS_ADDENDUM else ""
+        val toolsAddendum = buildToolsAddendum()
         val baseSystemPrompt = when {
             webOn -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum + WEB_SEARCH_PROMPT_ADDENDUM
             else -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum
@@ -320,7 +337,7 @@ class ChatViewModel @Inject constructor(
         val userText = history[lastUserIdx].content
 
         val webOn = webSearchPerSession[key] == true && cloud.enabled.value
-        val toolsAddendum = if (currentUsesTools && !currentSkipGlobalToolAddendum) ON_DEVICE_TOOLS_ADDENDUM else ""
+        val toolsAddendum = buildToolsAddendum()
         val baseSystemPrompt = when {
             webOn -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum + WEB_SEARCH_PROMPT_ADDENDUM
             else -> currentSystemPrompt + ARTIFACTS_PROMPT_ADDENDUM + toolsAddendum

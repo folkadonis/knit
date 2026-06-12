@@ -106,7 +106,11 @@ class ChatViewModelTest {
     }
 
     /** Builds a ChatViewModel with real-enough voice stubs using Robolectric context. */
-    private fun makeVm(store: ConversationStore = FakeStore()): ChatViewModel {
+    private fun makeVm(
+        store: ConversationStore = FakeStore(),
+        backend: InferenceBackend = fakeBackend,
+        tools: ToolRegistry = noopTools,
+    ): ChatViewModel {
         val ctx = RuntimeEnvironment.getApplication()
         val voicePrefs = VoicePrefs(ctx)
         val ttsModels = TtsModelStore(ctx)
@@ -116,10 +120,10 @@ class ChatViewModelTest {
         val transcriber = VoiceTranscriber()
         val voiceAssistant = VoiceAssistant(vadModels, sttModels, ttsModels, transcriber, synthesizer)
         val generationSettings = GenerationSettings(ctx)
-        val runtime = com.privateai.gallery.inference.ReliabilityRuntime(fakeBackend, noopTools)
+        val runtime = com.privateai.gallery.inference.ReliabilityRuntime(backend, tools)
         return ChatViewModel(
-            fakeBackend, store, noopKnowledge, modelState, noopCloud,
-            voicePrefs, ttsModels, synthesizer, voiceAssistant, generationSettings, runtime,
+            backend, store, noopKnowledge, modelState, noopCloud,
+            voicePrefs, ttsModels, synthesizer, voiceAssistant, generationSettings, runtime, tools,
         )
     }
 
@@ -182,6 +186,40 @@ class ChatViewModelTest {
         vm.clearAll()
         advanceUntilIdle()
         assertThat(store.turns).isEmpty()
+    }
+
+    @Test fun `mcp tool docs are appended to a tool-using agent's prompt`() = runTest {
+        val prompts = mutableListOf<String>()
+        val recordingBackend = object : InferenceBackend {
+            override suspend fun load(modelPath: String, contextLength: Int) {}
+            override fun isLoaded() = true
+            override fun generate(
+                prompt: String,
+                params: com.privateai.gallery.inference.GenerationParams,
+                stopMarkers: List<String>,
+            ): Flow<String> {
+                prompts += prompt
+                return flowOf("done")
+            }
+            override suspend fun unload() {}
+        }
+        val mcpRegistry = object : ToolRegistry {
+            override suspend fun dispatch(name: String, args: JsonObject): JsonObject = buildJsonObject {}
+            override fun mcpToolDocs(compact: Boolean): String = "- slack.post_message(channel:str,text:str) — Post to Slack"
+        }
+        val vm = makeVm(backend = recordingBackend, tools = mcpRegistry)
+        vm.setAgent(agentId = "t", systemPrompt = "You are a test.", usesTools = true)
+        vm.send("hi")
+        advanceUntilIdle()
+        assertThat(prompts.first()).contains("CONNECTED TOOLS")
+        assertThat(prompts.first()).contains("slack.post_message")
+
+        // Curated agents (skipGlobalToolAddendum) must NOT see MCP tools.
+        prompts.clear()
+        vm.setAgent(agentId = "t2", systemPrompt = "Curated.", usesTools = true, skipGlobalToolAddendum = true)
+        vm.send("hi")
+        advanceUntilIdle()
+        assertThat(prompts.first()).doesNotContain("CONNECTED TOOLS")
     }
 
     @Test fun `same agent with different contexts keeps separate threads`() = runTest {

@@ -31,4 +31,14 @@ class GeneratedDocsTest {
         assertThat(compact).contains("web_search(")
         assertThat(compact.length).isLessThan(verbose.length)
     }
+
+    @Test
+    fun `mcpDocsFor includes tools WITHOUT declared args`() {
+        // Remote MCP tools may ship an empty inputSchema but are still callable —
+        // they must be advertised, unlike un-schema'd local tools.
+        val docs = mcpDocsFor(sampleTools, compact = true)
+        assertThat(docs).contains("web_search(")
+        assertThat(docs).contains("time.now()")
+        assertThat(docs).contains("Current time")
+    }
 }
