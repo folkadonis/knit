@@ -1,0 +1,128 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "knit": {
+    "color": {
+      "plum": {
+        "50":  { "value": "#F4E6F0", "type": "color" },
+        "200": { "value": "#D9B8D2", "type": "color" },
+        "500": { "value": "#8E3F80", "type": "color" },
+        "700": { "value": "#6B2A60", "type": "color" },
+        "900": { "value": "#4A1942", "type": "color" }
+      },
+      "peach": {
+        "50":  { "value": "#FBF1E8", "type": "color" },
+        "200": { "value": "#F4D4BE", "type": "color" },
+        "500": { "value": "#E8A87C", "type": "color" },
+        "700": { "value": "#D97757", "type": "color" },
+        "900": { "value": "#B85831", "type": "color" }
+      },
+      "neutral": {
+        "ink":   { "value": "#1F1A1D", "type": "color" },
+        "smoke": { "value": "#5C5358", "type": "color" },
+        "mist":  { "value": "#B8AFB3", "type": "color" },
+        "linen": { "value": "#EFEAEC", "type": "color" },
+        "cream": { "value": "#FAF6F4", "type": "color" },
+        "white": { "value": "#FFFFFF", "type": "color" }
+      },
+      "semantic": {
+        "success":    { "value": "#6B8E5A", "type": "color" },
+        "success_bg": { "value": "#F0E8DD", "type": "color" },
+        "warning":    { "value": "#C28B2E", "type": "color" },
+        "warning_bg": { "value": "#F5E6D3", "type": "color" },
+        "danger":     { "value": "#A8463A", "type": "color" },
+        "danger_bg":  { "value": "#F4DDD8", "type": "color" },
+        "info":       { "value": "#3E6478", "type": "color" },
+        "info_bg":    { "value": "#DDE5E8", "type": "color" }
+      },
+      "dark_mode": {
+        "background":       { "value": "#1A0F18", "type": "color" },
+        "surface":          { "value": "#2A1E26", "type": "color" },
+        "text_primary":     { "value": "#EFEAEC", "type": "color" },
+        "text_secondary":   { "value": "#B8AFB3", "type": "color" },
+        "brand_primary":    { "value": "#D9B8D2", "type": "color" },
+        "brand_accent":     { "value": "#E8A87C", "type": "color" }
+      }
+    },
+    "typography": {
+      "family": {
+        "display": { "value": "Fraunces, Georgia, serif", "type": "fontFamily" },
+        "ui":      { "value": "Inter, Roboto, -apple-system, BlinkMacSystemFont, sans-serif", "type": "fontFamily" },
+        "code":    { "value": "JetBrains Mono, Menlo, Consolas, monospace", "type": "fontFamily" }
+      },
+      "weight": {
+        "regular": { "value": 400, "type": "fontWeight" },
+        "medium":  { "value": 500, "type": "fontWeight" },
+        "semibold":{ "value": 600, "type": "fontWeight" }
+      },
+      "size": {
+        "display":  { "value": "44px", "type": "dimension" },
+        "h1":       { "value": "28px", "type": "dimension" },
+        "h2":       { "value": "20px", "type": "dimension" },
+        "h3":       { "value": "16px", "type": "dimension" },
+        "body":     { "value": "15px", "type": "dimension" },
+        "caption":  { "value": "13px", "type": "dimension" },
+        "overline": { "value": "11px", "type": "dimension" },
+        "code":     { "value": "13px", "type": "dimension" }
+      },
+      "lineHeight": {
+        "tight":   { "value": "1.1", "type": "number" },
+        "snug":    { "value": "1.2", "type": "number" },
+        "normal":  { "value": "1.4", "type": "number" },
+        "relaxed": { "value": "1.5", "type": "number" },
+        "loose":   { "value": "1.6", "type": "number" }
+      },
+      "letterSpacing": {
+        "tighter": { "value": "-1.5px", "type": "dimension" },
+        "tight":   { "value": "-0.5px", "type": "dimension" },
+        "normal":  { "value": "0",      "type": "dimension" },
+        "wide":    { "value": "1.5px",  "type": "dimension" },
+        "wider":   { "value": "2.5px",  "type": "dimension" }
+      }
+    },
+    "spacing": {
+      "0":   { "value": "0",    "type": "dimension" },
+      "1":   { "value": "4px",  "type": "dimension" },
+      "2":   { "value": "8px",  "type": "dimension" },
+      "3":   { "value": "12px", "type": "dimension" },
+      "4":   { "value": "16px", "type": "dimension" },
+      "5":   { "value": "20px", "type": "dimension" },
+      "6":   { "value": "24px", "type": "dimension" },
+      "8":   { "value": "32px", "type": "dimension" },
+      "10":  { "value": "40px", "type": "dimension" },
+      "12":  { "value": "48px", "type": "dimension" },
+      "16":  { "value": "64px", "type": "dimension" },
+      "20":  { "value": "80px", "type": "dimension" },
+      "24":  { "value": "96px", "type": "dimension" }
+    },
+    "radius": {
+      "none":    { "value": "0",    "type": "dimension" },
+      "sm":      { "value": "6px",  "type": "dimension" },
+      "md":      { "value": "10px", "type": "dimension" },
+      "lg":      { "value": "14px", "type": "dimension" },
+      "xl":      { "value": "16px", "type": "dimension" },
+      "2xl":     { "value": "24px", "type": "dimension" },
+      "pill":    { "value": "9999px", "type": "dimension" },
+      "circle":  { "value": "50%",   "type": "dimension" }
+    },
+    "border": {
+      "hairline": { "value": "0.5px", "type": "dimension" },
+      "thin":     { "value": "1px",   "type": "dimension" },
+      "medium":   { "value": "2px",   "type": "dimension" }
+    },
+    "motion": {
+      "duration": {
+        "instant": { "value": "0ms",   "type": "duration" },
+        "fast":    { "value": "150ms", "type": "duration" },
+        "normal":  { "value": "250ms", "type": "duration" },
+        "slow":    { "value": "350ms", "type": "duration" },
+        "deliberate": { "value": "500ms", "type": "duration" }
+      },
+      "easing": {
+        "standard":    { "value": "cubic-bezier(0.4, 0.0, 0.2, 1)", "type": "cubicBezier" },
+        "decelerate":  { "value": "cubic-bezier(0.0, 0.0, 0.2, 1)", "type": "cubicBezier" },
+        "accelerate":  { "value": "cubic-bezier(0.4, 0.0, 1, 1)",   "type": "cubicBezier" },
+        "gentle":      { "value": "cubic-bezier(0.25, 0.1, 0.25, 1)", "type": "cubicBezier" }
+      }
+    }
+  }
+}

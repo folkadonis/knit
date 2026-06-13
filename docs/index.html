@@ -1,0 +1,1200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knit — Local AI. Woven in.</title>
+<meta name="description" content="On-device LLM gallery for Android with agentic Gmail triage, RAG document Q&A, and tool-using assistants. Built for phones, stays on your phone.">
+<style>
+  :root {
+    /* Knit theme — light mode, pulled verbatim from KnitTheme.kt */
+    --plum-50: #F4E6F0;
+    --plum-200: #D9B8D2;
+    --plum-500: #8E3F80;
+    --plum-700: #6B2A60;
+    --plum-900: #4A1942;
+    --peach-50: #FBF1E8;
+    --peach-200: #F4D4BE;
+    --peach-500: #E8A87C;
+    --peach-700: #D97757;
+    --peach-900: #B85831;
+    --ink: #1F1A1D;
+    --smoke: #5C5358;
+    --mist: #B8AFB3;
+    --linen: #EFEAEC;
+    --cream: #FAF6F4;
+    --surface: #FFFFFF;
+    --success: #6B8E5A;
+    --success-bg: #F0E8DD;
+    --warning: #C28B2E;
+    --warning-bg: #F5E6D3;
+    --danger: #A8463A;
+    --danger-bg: #F4DDD8;
+    --info: #3E6478;
+    --info-bg: #DDE5E8;
+    --border: #EFEAEC;
+    --border-strong: #B8AFB3;
+    --radius-sm: 8px;
+    --radius-md: 12px;
+    --radius-lg: 18px;
+    --radius-xl: 24px;
+  }
+  *, *::before, *::after { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "Inter", "Helvetica Neue", Arial, sans-serif;
+    background: var(--cream);
+    color: var(--ink);
+    line-height: 1.55;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  a { color: var(--plum-700); text-decoration: none; transition: color 0.15s; }
+  a:hover { color: var(--peach-700); }
+  code, pre, .mono { font-family: "JetBrains Mono", "SF Mono", "Roboto Mono", "Consolas", monospace; }
+  code {
+    background: var(--linen);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-size: 0.875em;
+    color: var(--plum-900);
+  }
+  pre {
+    background: var(--ink);
+    color: var(--cream);
+    padding: 16px 20px;
+    border-radius: var(--radius-md);
+    overflow-x: auto;
+    font-size: 13px;
+    line-height: 1.5;
+  }
+  pre code { background: transparent; padding: 0; color: inherit; }
+
+  /* ── Layout ───────────────────────────────────────── */
+  .page { max-width: 1100px; margin: 0 auto; padding: 0 24px; }
+  .navbar {
+    position: sticky;
+    top: 0;
+    background: rgba(250, 246, 244, 0.92);
+    backdrop-filter: saturate(180%) blur(12px);
+    border-bottom: 1px solid var(--border);
+    z-index: 100;
+  }
+  .navbar-inner {
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 12px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+  .nav-brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font-weight: 700;
+    font-size: 18px;
+    color: var(--plum-900);
+  }
+  .nav-brand svg { width: 28px; height: 28px; }
+  .nav-links { display: flex; gap: 6px; flex-wrap: wrap; }
+  .nav-links a {
+    color: var(--smoke);
+    font-size: 14px;
+    padding: 6px 10px;
+    border-radius: var(--radius-sm);
+    transition: background 0.15s, color 0.15s;
+  }
+  .nav-links a:hover { background: var(--plum-50); color: var(--plum-900); }
+  .nav-cta {
+    background: var(--plum-900);
+    color: var(--cream) !important;
+    padding: 8px 14px !important;
+    border-radius: var(--radius-md) !important;
+    font-weight: 600;
+  }
+  .nav-cta:hover { background: var(--peach-700) !important; color: var(--cream) !important; }
+
+  /* ── Hero ─────────────────────────────────────────── */
+  .hero {
+    padding: 80px 0 60px;
+    text-align: center;
+    background: radial-gradient(
+      ellipse 80% 60% at 50% 0%,
+      var(--peach-50) 0%,
+      var(--cream) 60%
+    );
+  }
+  .hero-logo {
+    width: 96px;
+    height: 96px;
+    margin: 0 auto 24px;
+    display: block;
+    filter: drop-shadow(0 8px 24px rgba(74, 25, 66, 0.18));
+  }
+  .hero h1 {
+    font-size: clamp(40px, 6vw, 64px);
+    line-height: 1.05;
+    margin: 0 0 12px;
+    color: var(--plum-900);
+    letter-spacing: -0.02em;
+    font-weight: 700;
+  }
+  .hero-tagline {
+    font-size: clamp(18px, 2.5vw, 22px);
+    color: var(--smoke);
+    margin: 0 0 16px;
+    font-style: italic;
+  }
+  .hero-summary {
+    max-width: 640px;
+    margin: 0 auto 32px;
+    font-size: 17px;
+    color: var(--ink);
+  }
+  .hero-badges {
+    display: flex;
+    gap: 8px;
+    justify-content: center;
+    flex-wrap: wrap;
+    margin-bottom: 32px;
+  }
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--smoke);
+    padding: 6px 12px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .badge-accent { background: var(--peach-50); border-color: var(--peach-200); color: var(--peach-900); }
+  .badge-primary { background: var(--plum-50); border-color: var(--plum-200); color: var(--plum-900); }
+
+  .hero-cta {
+    display: flex;
+    gap: 12px;
+    justify-content: center;
+    flex-wrap: wrap;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 22px;
+    border-radius: var(--radius-md);
+    font-weight: 600;
+    font-size: 15px;
+    border: 1px solid transparent;
+    cursor: pointer;
+    transition: transform 0.1s, background 0.15s, border-color 0.15s;
+  }
+  .btn:active { transform: translateY(1px); }
+  .btn-primary { background: var(--plum-900); color: var(--cream); }
+  .btn-primary:hover { background: var(--peach-700); color: var(--cream); }
+  .btn-outline {
+    background: var(--surface);
+    color: var(--plum-900);
+    border-color: var(--border-strong);
+  }
+  .btn-outline:hover { border-color: var(--plum-900); }
+
+  /* ── Section ──────────────────────────────────────── */
+  section { padding: 64px 0; border-top: 1px solid var(--border); }
+  section:first-of-type { border-top: none; }
+  .section-eyebrow {
+    display: inline-block;
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 0.12em;
+    color: var(--peach-700);
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  h2 {
+    font-size: clamp(28px, 4vw, 38px);
+    color: var(--plum-900);
+    margin: 0 0 12px;
+    letter-spacing: -0.01em;
+    font-weight: 700;
+  }
+  h3 {
+    font-size: 22px;
+    color: var(--plum-900);
+    margin: 32px 0 12px;
+    font-weight: 700;
+  }
+  h4 {
+    font-size: 17px;
+    color: var(--ink);
+    margin: 20px 0 8px;
+    font-weight: 700;
+  }
+  .section-intro {
+    max-width: 720px;
+    color: var(--smoke);
+    font-size: 17px;
+    margin: 0 0 32px;
+  }
+
+  /* ── Card grids ───────────────────────────────────── */
+  .grid {
+    display: grid;
+    gap: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    transition: border-color 0.15s, transform 0.15s;
+  }
+  .card:hover { border-color: var(--border-strong); transform: translateY(-2px); }
+  .card-icon {
+    font-size: 28px;
+    margin-bottom: 8px;
+    display: block;
+  }
+  .card h4 { margin: 0 0 8px; font-size: 18px; }
+  .card p { margin: 0; color: var(--smoke); font-size: 14.5px; }
+  .card-cta {
+    display: block;
+    margin-top: 14px;
+    font-size: 13px;
+    color: var(--plum-700);
+    font-weight: 600;
+  }
+
+  /* ── Tables ───────────────────────────────────────── */
+  .table-wrap { overflow-x: auto; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    background: var(--surface);
+    border-radius: var(--radius-lg);
+    overflow: hidden;
+    border: 1px solid var(--border);
+    font-size: 14.5px;
+  }
+  th, td {
+    padding: 12px 16px;
+    text-align: left;
+    border-bottom: 1px solid var(--border);
+  }
+  th {
+    background: var(--linen);
+    color: var(--plum-900);
+    font-weight: 700;
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--cream); }
+  .pill {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .pill-success { background: var(--success-bg); color: var(--success); }
+  .pill-warning { background: var(--warning-bg); color: var(--warning); }
+  .pill-info { background: var(--info-bg); color: var(--info); }
+  .pill-danger { background: var(--danger-bg); color: var(--danger); }
+  .pill-plum { background: var(--plum-50); color: var(--plum-900); }
+  .pill-peach { background: var(--peach-50); color: var(--peach-900); }
+
+  /* ── USP block ────────────────────────────────────── */
+  .usp {
+    background: linear-gradient(135deg, var(--plum-900) 0%, var(--plum-700) 100%);
+    color: var(--cream);
+    border-radius: var(--radius-xl);
+    padding: 48px;
+    margin: 24px 0;
+  }
+  .usp h2 { color: var(--cream); }
+  .usp .section-eyebrow { color: var(--peach-200); }
+  .usp-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 32px;
+    margin-top: 32px;
+  }
+  .usp-item h4 { color: var(--cream); font-size: 18px; margin: 0 0 6px; }
+  .usp-item p { color: var(--plum-200); font-size: 14.5px; margin: 0; }
+  .usp-item-num {
+    display: inline-block;
+    width: 32px;
+    height: 32px;
+    line-height: 32px;
+    text-align: center;
+    border-radius: 50%;
+    background: var(--peach-700);
+    color: var(--cream);
+    font-weight: 700;
+    margin-bottom: 12px;
+  }
+
+  /* ── Steps ────────────────────────────────────────── */
+  .step-list { counter-reset: step; list-style: none; padding: 0; margin: 24px 0 0; }
+  .step-list li {
+    counter-increment: step;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-md);
+    padding: 16px 20px 16px 60px;
+    margin-bottom: 12px;
+    position: relative;
+  }
+  .step-list li::before {
+    content: counter(step);
+    position: absolute;
+    left: 16px;
+    top: 16px;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    background: var(--peach-700);
+    color: var(--cream);
+    font-weight: 700;
+    font-size: 14px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .step-list strong { color: var(--plum-900); }
+
+  /* ── Architecture diagram ─────────────────────────── */
+  .arch {
+    background: var(--ink);
+    color: var(--cream);
+    border-radius: var(--radius-lg);
+    padding: 24px;
+    font-family: "JetBrains Mono", "SF Mono", "Roboto Mono", monospace;
+    font-size: 12.5px;
+    line-height: 1.6;
+    overflow-x: auto;
+    margin: 16px 0;
+  }
+  .arch .layer-label { color: var(--peach-500); font-weight: 700; }
+  .arch .accent { color: var(--peach-200); }
+
+  /* ── Two-column layout ────────────────────────────── */
+  .twocol {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 32px;
+    align-items: start;
+  }
+  @media (max-width: 800px) {
+    .twocol { grid-template-columns: 1fr; }
+  }
+
+  /* ── Use case card ────────────────────────────────── */
+  .usecase {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--peach-700);
+    border-radius: var(--radius-md);
+    padding: 20px 24px;
+    margin-bottom: 14px;
+  }
+  .usecase h4 { margin: 0 0 6px; color: var(--plum-900); }
+  .usecase .persona {
+    font-size: 12px;
+    color: var(--peach-700);
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    font-weight: 700;
+  }
+  .usecase p { margin: 6px 0 0; color: var(--smoke); font-size: 14.5px; }
+
+  /* ── Footer ───────────────────────────────────────── */
+  footer {
+    background: var(--plum-900);
+    color: var(--plum-200);
+    padding: 48px 24px 32px;
+    margin-top: 64px;
+  }
+  footer .page { display: grid; grid-template-columns: 2fr 1fr 1fr; gap: 40px; }
+  @media (max-width: 720px) { footer .page { grid-template-columns: 1fr; } }
+  footer h5 {
+    color: var(--cream);
+    margin: 0 0 12px;
+    text-transform: uppercase;
+    font-size: 12px;
+    letter-spacing: 0.1em;
+  }
+  footer a { color: var(--plum-200); display: block; padding: 4px 0; font-size: 14px; }
+  footer a:hover { color: var(--peach-200); }
+  footer .footer-brand { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; }
+  footer .footer-brand svg { width: 32px; height: 32px; }
+  footer .footer-brand strong { color: var(--cream); font-size: 18px; }
+  footer .footer-tagline { color: var(--plum-200); font-style: italic; font-size: 14px; margin-bottom: 16px; }
+  footer .legal {
+    margin-top: 32px;
+    padding-top: 24px;
+    border-top: 1px solid rgba(217, 184, 210, 0.18);
+    text-align: center;
+    color: var(--plum-200);
+    font-size: 13px;
+  }
+
+  /* ── Developer card ──────────────────────────────── */
+  .dev-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-xl);
+    padding: 32px;
+    display: grid;
+    grid-template-columns: 80px 1fr;
+    gap: 24px;
+    align-items: center;
+  }
+  @media (max-width: 540px) {
+    .dev-card { grid-template-columns: 1fr; text-align: center; }
+  }
+  .dev-avatar {
+    width: 80px;
+    height: 80px;
+    border-radius: 50%;
+    background: linear-gradient(135deg, var(--plum-500), var(--peach-700));
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--cream);
+    font-size: 32px;
+    font-weight: 700;
+  }
+  .dev-card h4 { margin: 0 0 4px; }
+  .dev-card .dev-meta { color: var(--smoke); font-size: 14px; margin: 0 0 12px; }
+  .dev-links { display: flex; gap: 12px; flex-wrap: wrap; }
+  .dev-links a {
+    color: var(--plum-700);
+    font-size: 14px;
+    padding: 6px 12px;
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+  }
+  .dev-links a:hover { border-color: var(--plum-900); }
+
+  /* ── Callouts ─────────────────────────────────────── */
+  .callout {
+    background: var(--peach-50);
+    border-left: 4px solid var(--peach-700);
+    border-radius: var(--radius-md);
+    padding: 16px 20px;
+    margin: 16px 0;
+    color: var(--ink);
+  }
+  .callout strong { color: var(--peach-900); }
+
+  /* Smooth scroll for in-page anchors below sticky nav */
+  section[id] { scroll-margin-top: 80px; }
+</style>
+</head>
+<body>
+
+<!-- ─────────────────────── NAVBAR ─────────────────────── -->
+<div class="navbar">
+  <div class="navbar-inner">
+    <div class="nav-brand">
+      <svg viewBox="0 0 108 108" aria-hidden="true">
+        <rect width="108" height="108" rx="22" fill="#FAF6F4"/>
+        <g fill="none" stroke-width="5" stroke-linecap="round">
+          <path stroke="#4A1942" d="M 18 18 L 30 30 L 42 18 M 42 18 L 54 30 L 66 18 M 66 18 L 78 30 L 90 18"/>
+          <path stroke="#4A1942" d="M 18 36 L 30 48 L 42 36 M 42 36 L 54 48 L 66 36 M 66 36 L 78 48 L 90 36"/>
+          <path stroke="#4A1942" d="M 18 54 L 30 66 L 42 54 M 66 54 L 78 66 L 90 54"/>
+          <path stroke="#D97757" d="M 42 54 L 54 66 L 66 54"/>
+          <path stroke="#4A1942" d="M 18 72 L 30 84 L 42 72 M 42 72 L 54 84 L 66 72 M 66 72 L 78 84 L 90 72"/>
+        </g>
+      </svg>
+      Knit
+    </div>
+    <div class="nav-links">
+      <a href="#overview">Overview</a>
+      <a href="#usp">Why Knit</a>
+      <a href="#agents">Agents</a>
+      <a href="#models">Models</a>
+      <a href="#voice">Voice</a>
+      <a href="#architecture">How it works</a>
+      <a href="#usecases">Use cases</a>
+      <a href="#setup">Setup</a>
+      <a href="#developer">Developer</a>
+      <a href="https://github.com/folkadonis/knit" class="nav-cta">GitHub</a>
+    </div>
+  </div>
+</div>
+
+<!-- ─────────────────────── HERO ─────────────────────── -->
+<section class="hero">
+  <svg class="hero-logo" viewBox="0 0 108 108" aria-hidden="true">
+    <rect width="108" height="108" rx="22" fill="#FFF6F0"/>
+    <g fill="none" stroke-width="5" stroke-linecap="round">
+      <path stroke="#4A1942" d="M 18 18 L 30 30 L 42 18 M 42 18 L 54 30 L 66 18 M 66 18 L 78 30 L 90 18"/>
+      <path stroke="#4A1942" d="M 18 36 L 30 48 L 42 36 M 42 36 L 54 48 L 66 36 M 66 36 L 78 48 L 90 36"/>
+      <path stroke="#4A1942" d="M 18 54 L 30 66 L 42 54 M 66 54 L 78 66 L 90 54"/>
+      <path stroke="#D97757" d="M 42 54 L 54 66 L 66 54"/>
+      <path stroke="#4A1942" d="M 18 72 L 30 84 L 42 72 M 42 72 L 54 84 L 66 72 M 66 72 L 78 84 L 90 72"/>
+    </g>
+  </svg>
+  <h1>Knit</h1>
+  <p class="hero-tagline">Local AI. Woven in.</p>
+  <p class="hero-summary">
+    A pocket-sized AI gallery for Android. Run modern open-weight models <strong>entirely on your phone</strong>,
+    triage your inbox via tool-using agents, talk to it hands-free, and ask grounded questions of your own
+    documents — all without a single byte of conversation leaving the device.
+  </p>
+  <div class="hero-badges">
+    <span class="badge badge-primary">🔒 100% on-device</span>
+    <span class="badge badge-accent">⚡ GPU-accelerated</span>
+    <span class="badge">📦 16 bundled models</span>
+    <span class="badge">🛠️ ~50 agent tools</span>
+    <span class="badge">🎧 offline voice (STT + TTS)</span>
+    <span class="badge">📄 RAG document Q&A</span>
+  </div>
+  <div class="hero-cta">
+    <a href="#setup" class="btn btn-primary">Get started →</a>
+    <a href="https://github.com/folkadonis/knit" class="btn btn-outline">View on GitHub</a>
+  </div>
+</section>
+
+<!-- ─────────────────────── OVERVIEW ─────────────────────── -->
+<section id="overview" class="page">
+  <span class="section-eyebrow">Overview</span>
+  <h2>What Knit is, and what it isn't</h2>
+  <p class="section-intro">
+    Knit is an on-device LLM gallery for Android. Pick a model, pick an agent, chat. Your conversations,
+    documents, and Gmail tokens never leave the phone in plaintext — inference happens locally on the
+    CPU (with KleidiAI ARM optimisations) or the GPU (via Google AI Edge LiteRT-LM, Mali / Adreno).
+  </p>
+
+  <div class="twocol">
+    <div>
+      <h3>What it does</h3>
+      <ul>
+        <li><strong>Runs 16 bundled models</strong> across two backends (GGUF on llama.cpp, .task on LiteRT-LM) — plus sideload your own <code>.gguf</code></li>
+        <li><strong>Hosts agents</strong> with system prompts, optional knowledge files, and tool calling</li>
+        <li><strong>Reads your Gmail</strong> via OAuth — labels priorities, drafts replies, asks before sending</li>
+        <li><strong>Talks &amp; listens offline</strong> — Whisper speech-to-text, VITS text-to-speech, and a hands-free voice-assistant loop, all on-device</li>
+        <li><strong>Answers questions from your documents</strong> via BM25 + TF-IDF hybrid retrieval</li>
+        <li><strong>Generates files</strong> — agents can write a <code>.txt</code> or render a <code>.pdf</code> straight to your Downloads</li>
+        <li><strong>Provides ~50 tools</strong> agents can call: web fetch, weather, news, calendar, calculator, units, files, memory, finance, translation, OCR</li>
+      </ul>
+    </div>
+    <div>
+      <h3>What it isn't</h3>
+      <ul>
+        <li><strong>Not a cloud chatbot</strong> — no OpenAI / Anthropic / Google calls for inference</li>
+        <li><strong>Not training infrastructure</strong> — Knit runs pre-quantised public weights, doesn't fine-tune</li>
+        <li><strong>Not a launcher replacement</strong> — it's an app, not a system overlay</li>
+        <li><strong>Not a financial / medical / legal advisor</strong> — agents surface info, you make decisions</li>
+        <li><strong>Not built for Android &lt; 8.0</strong> — minSdk 26, GPU acceleration needs Vulkan 1.1+ GPUs</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ─────────────────────── USP ─────────────────────── -->
+<section id="usp" class="page">
+  <div class="usp">
+    <span class="section-eyebrow">Why Knit</span>
+    <h2>Six things no other on-device app does together</h2>
+    <p style="color: var(--peach-200); max-width: 640px; margin: 0 0 8px;">
+      Plenty of apps wrap a single local model. Knit is its own on-device AI platform — model variety, agent
+      orchestration, offline voice, encrypted storage, and real productivity workflows in one package.
+    </p>
+    <div class="usp-grid">
+      <div class="usp-item">
+        <span class="usp-item-num">1</span>
+        <h4>Truly on-device</h4>
+        <p>Inference, speech-to-text, and text-to-speech all run locally. Chats sit in an SQLCipher-encrypted DB, documents in EncryptedFile, OAuth tokens in EncryptedSharedPreferences — keys bound to the Android Keystore.</p>
+      </div>
+      <div class="usp-item">
+        <span class="usp-item-num">2</span>
+        <h4>Two backends, one UI</h4>
+        <p>GGUF via llama.cpp (CPU + KleidiAI) for breadth. .task via Google AI Edge LiteRT-LM (Mali / Adreno GPU, CPU fallback) for speed. The dispatcher picks based on the catalog.</p>
+      </div>
+      <div class="usp-item">
+        <span class="usp-item-num">3</span>
+        <h4>Real agents, not just chat</h4>
+        <p>Tool-calling loop, JSON protocol, ~50 native tools, multi-turn workflows (the Email Triage agent runs 10+ tool calls per request). A consent gate guards anything user-visible.</p>
+      </div>
+      <div class="usp-item">
+        <span class="usp-item-num">4</span>
+        <h4>Fully offline voice</h4>
+        <p>Whisper STT + VITS TTS + Silero VAD via sherpa-onnx — press-to-talk dictation, spoken replies, and a hands-free listen→answer→speak loop. Audio never leaves the device, unlike the system voice keyboard.</p>
+      </div>
+      <div class="usp-item">
+        <span class="usp-item-num">5</span>
+        <h4>Bring your own Gmail OAuth</h4>
+        <p>No developer Client ID baked into the APK. Each user supplies their own Google Cloud OAuth client — quota, billing, audit logs stay yours. Settings UI walks you through Cloud Console.</p>
+      </div>
+      <div class="usp-item">
+        <span class="usp-item-num">6</span>
+        <h4>Document Q&A grounded in source</h4>
+        <p>Upload a PDF / image / text. BM25 + TF-IDF hybrid retrieval surfaces the relevant chunks. The Doc Q&A agent's prompt forbids falling back to world knowledge — answers are quotable.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ─────────────────────── AGENTS ─────────────────────── -->
+<section id="agents" class="page">
+  <span class="section-eyebrow">Agents</span>
+  <h2>Three defaults, eleven starters, infinite custom</h2>
+  <p class="section-intro">
+    Three agents ship as defaults and can't be deleted. Ten more come pre-seeded as deletable starters.
+    Tap <strong>+ New agent</strong> in Home to write your own — system prompt, optional knowledge file,
+    optional tool access — and it shows up in the picker.
+  </p>
+
+  <h3>Always present</h3>
+  <div class="grid">
+    <div class="card">
+      <span class="card-icon">💬</span>
+      <h4>Quick Chat</h4>
+      <p>General assistant. Concise, matches your tone, never writes code unless asked. Your "what's this thing called again?" agent.</p>
+      <span class="card-cta">Default · Non-deletable</span>
+    </div>
+    <div class="card">
+      <span class="card-icon">📬</span>
+      <h4>Email Triage</h4>
+      <p>OAuth into Gmail. Categorises P0/P1/P2, applies Priority labels, drafts replies in your Drafts folder, asks for tap-confirmation before sending. Never auto-sends.</p>
+      <span class="card-cta">Default · Non-deletable</span>
+    </div>
+    <div class="card">
+      <span class="card-icon">📄</span>
+      <h4>Doc Q&A</h4>
+      <p>Upload PDF / image / text. Answers strictly from the document. Refuses to guess. Hybrid BM25 + TF-IDF retrieval. Cites short phrases from the source chunks verbatim.</p>
+      <span class="card-cta">Default · Non-deletable</span>
+    </div>
+  </div>
+
+  <h3>Pre-seeded, removable</h3>
+  <div class="grid">
+    <div class="card"><span class="card-icon">☀️</span><h4>Daily Briefing</h4><p>Chains calendar + unread Gmail + weather + news into one morning summary.</p></div>
+    <div class="card"><span class="card-icon">🔍</span><h4>Deep Researcher</h4><p>Structured analysis with confidence labels.</p></div>
+    <div class="card"><span class="card-icon">⚙️</span><h4>Senior Engineer</h4><p>Code review, architecture decisions, debugging.</p></div>
+    <div class="card"><span class="card-icon">✍️</span><h4>Writing Editor</h4><p>Sharp edits, tone fixing, headline brainstorms.</p></div>
+    <div class="card"><span class="card-icon">📚</span><h4>Study Buddy</h4><p>Socratic tutor. Probes before explaining.</p></div>
+    <div class="card"><span class="card-icon">🚀</span><h4>Founder's Co-pilot</h4><p>Product, GTM, fundraising — operator framing.</p></div>
+    <div class="card"><span class="card-icon">த</span><h4>Tamil Companion</h4><p>Bilingual Tamil + English. Tanglish-friendly.</p></div>
+    <div class="card"><span class="card-icon">ह</span><h4>Hindi Companion</h4><p>Bilingual Hindi + English. Hinglish-friendly.</p></div>
+    <div class="card"><span class="card-icon">🏛</span><h4>India Tax Helper</h4><p>ITR, GST, deductions — old vs new regime.</p></div>
+    <div class="card"><span class="card-icon">💪</span><h4>Fitness Coach</h4><p>Workouts, nutrition basics, habit building.</p></div>
+    <div class="card"><span class="card-icon">💰</span><h4>Money Coach</h4><p>Upload your bank statement (last 6 months ideal) — it's parsed on-device into spending breakdowns and recurring subscriptions, then advised on. Nothing leaves the phone.</p></div>
+  </div>
+</section>
+
+<!-- ─────────────────────── MODELS ─────────────────────── -->
+<section id="models" class="page">
+  <span class="section-eyebrow">Models</span>
+  <h2>25 models. Two backends. One picker.</h2>
+  <p class="section-intro">
+    LiteRT-LM (.task files) targets the GPU on Mali / Adreno phones with CPU fallback via TFLite XNNPACK.
+    llama.cpp (.gguf Q4_K_M files) runs on CPU with KleidiAI matmul kernels. The dispatcher picks based on
+    the model's <code>format</code> field — you just pick the model.
+  </p>
+
+  <h3>LiteRT-LM (Google AI Edge)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Model</th><th>Size</th><th>Context</th><th>Best for</th></tr></thead>
+      <tbody>
+        <tr><td><strong>SmolLM 135M Instruct</strong></td><td>159 MB</td><td>1.3K</td><td>Instant chat, tiny footprint</td></tr>
+        <tr><td><strong>Qwen2.5 0.5B Instruct</strong></td><td>521 MB</td><td>1.3K</td><td>Lightweight reasoning</td></tr>
+        <tr><td><strong>TinyLlama 1.1B Chat</strong></td><td>1.1 GB</td><td>1.3K</td><td>Classic small chatbot</td></tr>
+        <tr><td><strong>Qwen2.5 1.5B Instruct</strong> <span class="pill pill-peach">recommended</span></td><td>1.5 GB</td><td>1.3K / 4K</td><td>Balanced default</td></tr>
+        <tr><td><strong>DeepSeek-R1 Distill Qwen 1.5B</strong></td><td>1.78 GB</td><td>1.3K / 4K</td><td>Step-by-step reasoning</td></tr>
+        <tr><td><strong>Phi-4 Mini Instruct</strong> <span class="pill pill-plum">strong tools</span></td><td>3.77 GB</td><td>1.3K / 4K</td><td>Strongest small Phi, best at tool calls</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>llama.cpp (GGUF Q4_K_M)</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Model</th><th>Size</th><th>Context</th></tr></thead>
+      <tbody>
+        <tr><td>Qwen3 0.6B Instruct</td><td>396 MB</td><td>32K</td></tr>
+        <tr><td>Qwen2.5 1.5B Instruct</td><td>1.04 GB</td><td>32K</td></tr>
+        <tr><td>Gemma 2 2B Instruct</td><td>1.59 GB</td><td>8K</td></tr>
+        <tr><td>Qwen2.5 3B Instruct</td><td>1.80 GB</td><td>32K</td></tr>
+        <tr><td>Llama 3.2 1B Instruct</td><td>808 MB</td><td>128K</td></tr>
+        <tr><td>Llama 3.2 3B Instruct</td><td>1.88 GB</td><td>128K</td></tr>
+        <tr><td>LFM2 700M (LiquidAI)</td><td>469 MB</td><td>32K</td></tr>
+        <tr><td>LFM2 1.2B (LiquidAI) <span class="pill pill-peach">fast on-device</span></td><td>731 MB</td><td>32K</td></tr>
+        <tr><td>SmolLM2 1.7B Instruct</td><td>1.06 GB</td><td>8K</td></tr>
+        <tr><td>Qwen3 1.7B Instruct</td><td>1.11 GB</td><td>32K</td></tr>
+        <tr><td>Gemma 3 4B IT QAT</td><td>2.32 GB</td><td>128K</td></tr>
+        <tr><td>Qwen3 4B Instruct</td><td>2.33 GB</td><td>32K</td></tr>
+        <tr><td>Phi-4 Mini Instruct</td><td>2.32 GB</td><td>128K</td></tr>
+        <tr><td>xLAM-2 3B (function-calling) <span class="pill pill-warning">non-commercial</span></td><td>1.80 GB</td><td>32K</td></tr>
+        <tr><td>Mistral 7B Instruct v0.3</td><td>4.37 GB</td><td>32K</td></tr>
+        <tr><td>Qwen2.5 7B Instruct</td><td>4.36 GB</td><td>128K</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout">
+    <strong>Sideloading:</strong> In the model picker, scroll to <strong>From your device → Choose a .gguf
+    file</strong>. Knit copies it into private storage and runs it on llama.cpp — chat family auto-detected
+    from the filename.
+  </div>
+</section>
+
+<!-- ─────────────────────── VOICE ─────────────────────── -->
+<section id="voice" class="page">
+  <span class="section-eyebrow">Voice</span>
+  <h2>A voice assistant that never phones home</h2>
+  <p class="section-intro">
+    Three offline voice capabilities built on sherpa-onnx (Apache-2.0), wired as Knit's own backends — the
+    same way llama.cpp and LiteRT-LM are. Audio is captured, transcribed, and synthesised entirely on the
+    phone. Models download once from Settings → Voice.
+  </p>
+  <div class="grid">
+    <div class="card">
+      <span class="card-icon">🎙</span>
+      <h4>Speech-to-text</h4>
+      <p>Tap the mic in any chat → speak → Whisper-tiny transcribes locally → text drops in the input box. Replaces the system voice keyboard, which streams your audio to Google. ~101 MB model.</p>
+      <span class="card-cta">Whisper · sherpa-onnx</span>
+    </div>
+    <div class="card">
+      <span class="card-icon">🔊</span>
+      <h4>Text-to-speech</h4>
+      <p>Flip "Speak agent replies" and every answer is read aloud by an on-device VITS voice. Code blocks, HTML, and tool JSON are stripped before speaking. ~40 MB voice.</p>
+      <span class="card-cta">VITS-LJSpeech · sherpa-onnx</span>
+    </div>
+    <div class="card">
+      <span class="card-icon">🎧</span>
+      <h4>Hands-free voice mode</h4>
+      <p>Tap 🎧 for a full-screen loop: Silero VAD detects when you stop talking → Whisper → your agent answers (full tool loop) → VITS speaks → back to listening. The mic pauses while it thinks so it never hears itself.</p>
+      <span class="card-cta">VAD → STT → agent → TTS</span>
+    </div>
+  </div>
+</section>
+
+<!-- ─────────────────────── ARCHITECTURE ─────────────────────── -->
+<section id="architecture" class="page">
+  <span class="section-eyebrow">How it works</span>
+  <h2>Architecture</h2>
+  <p class="section-intro">
+    Knit is layered. The Compose UI talks to ViewModels (Hilt + StateFlow). ViewModels talk to a single
+    <code>InferenceBackend</code> interface implemented by a dispatcher that routes to llama.cpp or
+    LiteRT-LM. Tools and RAG sit alongside, accessed through the agent loop.
+  </p>
+
+  <div class="arch">
+<span class="layer-label">┌──────────────────────────────────────────────────────────┐</span>
+<span class="layer-label">│</span>  Compose UI <span class="accent">─</span> AppScreen / ChatScreen / Settings          <span class="layer-label">│</span>
+<span class="layer-label">└─────────┬────────────────────────────────────────────────┘</span>
+          │
+<span class="layer-label">┌─────────▼────────────────────────────────────────────────┐</span>
+<span class="layer-label">│</span>  ViewModels (Hilt + StateFlow)                           <span class="layer-label">│</span>
+<span class="layer-label">│</span>    MainViewModel / ChatViewModel / GmailConnect…         <span class="layer-label">│</span>
+<span class="layer-label">└─────────┬────────────────────────────────────────────────┘</span>
+          │
+<span class="layer-label">┌─────────▼────────────────────────────────────────────────┐</span>
+<span class="layer-label">│</span>  Inference dispatcher                                    <span class="layer-label">│</span>
+<span class="layer-label">│</span>    DispatchingInferenceBackend                           <span class="layer-label">│</span>
+<span class="layer-label">│</span>       ├─ <span class="accent">LlamaCppBackend</span>  (GGUF via :llama JNI)          <span class="layer-label">│</span>
+<span class="layer-label">│</span>       └─ <span class="accent">LiteRtLmBackend</span>  (.task, Mali / Adreno GPU)     <span class="layer-label">│</span>
+<span class="layer-label">└─────────┬────────────────────────────────────────────────┘</span>
+          │
+<span class="layer-label">┌─────────▼────────────────────────────────────────────────┐</span>
+<span class="layer-label">│</span>  Agent + tool layer                                      <span class="layer-label">│</span>
+<span class="layer-label">│</span>    PromptBuilder + ChatTemplate (Qwen / Llama / Gemma /  <span class="layer-label">│</span>
+<span class="layer-label">│</span>       Phi-4) → tool loop → ToolCallParser →              <span class="layer-label">│</span>
+<span class="layer-label">│</span>       <span class="accent">RealToolRegistry (~50 tools)</span>                       <span class="layer-label">│</span>
+<span class="layer-label">└─────────┬────────────────────────────────────────────────┘</span>
+          │
+<span class="layer-label">┌─────────▼────────────────────────────────────────────────┐</span>
+<span class="layer-label">│</span>  Voice layer (sherpa-onnx backends)                      <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">VoiceTranscriber</span> (Whisper STT)                        <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">VoiceSynthesizer</span> (VITS TTS) · <span class="accent">AudioRecorder</span>          <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">VoiceAssistant</span> (Silero VAD hands-free loop)           <span class="layer-label">│</span>
+<span class="layer-label">└─────────┬────────────────────────────────────────────────┘</span>
+          │
+<span class="layer-label">┌─────────▼────────────────────────────────────────────────┐</span>
+<span class="layer-label">│</span>  Data + RAG                                              <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">SQLCipher Room</span> (chats, agents)                        <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">EncryptedFile</span> (uploaded documents)                    <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">HybridIndex</span> (BM25 + TF-IDF retrieval)                 <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">EncryptedSharedPreferences</span> (Gmail + voice prefs)       <span class="layer-label">│</span>
+<span class="layer-label">└──────────────────────────────────────────────────────────┘</span>
+  </div>
+
+  <h3>The tool-calling loop</h3>
+  <p>
+    A tool-using agent emits a single JSON object (optionally wrapped in a <code>&lt;tool_call&gt;</code> tag):
+  </p>
+  <pre><code>{"tool":"gmail.list_unread","args":{"max":10}}</code></pre>
+  <p>
+    The chat layer parses it, dispatches via <code>RealToolRegistry</code>, then appends the result back
+    into the conversation. The loop continues until the model emits plain text (final answer) or hits
+    <code>MAX_TOOL_ITERATIONS = 25</code>.
+  </p>
+
+  <h3>The reliability framework</h3>
+  <p>
+    Small on-device models fumble JSON, arithmetic, and multi-step plans. Rather than hand-tune every
+    agent's prompt, Knit wraps generation in a reliability layer (<code>ReliabilityRuntime</code>) that
+    makes agents robust by construction. Four layers:
+  </p>
+  <div class="grid">
+    <div class="card">
+      <span class="card-icon">📏</span>
+      <h4>Context Budgeter</h4>
+      <p>Trims history → system prompt → oversized pastes to the loaded model's real window before every
+        call. Keeps prefill fast and stops context-overflow garbage. Parity-preserving when under budget.</p>
+    </div>
+    <div class="card">
+      <span class="card-icon">🧩</span>
+      <h4>Typed tool schemas</h4>
+      <p>Each tool declares its args; <code>dispatch</code> coerces stringy numbers, single→array, key
+        aliases, and returns a structured <code>invalid_args</code> the model can self-correct from. Docs
+        are generated from the schema — they never drift.</p>
+    </div>
+    <div class="card">
+      <span class="card-icon">🛡️</span>
+      <h4>Hardened parser + dedup</h4>
+      <p>Accepts tags, truncated JSON (auto-balanced), <code>&lt;think&gt;</code> reasoning, and name
+        variants. A repeated-identical-call guard breaks loops instead of spinning.</p>
+    </div>
+    <div class="card">
+      <span class="card-icon">📋</span>
+      <h4>Playbooks + grounding</h4>
+      <p>Built-in pipeline agents run a declarative <code>Playbook</code> — the framework calls the tools
+        itself and asks the model only for judgment. A <code>NumericVerifier</code> flags any figure not
+        present in the tool results, so totals can't be fabricated.</p>
+    </div>
+  </div>
+  <div class="callout">
+    Backward compatible by design: a tool with no schema skips validation, an agent with no playbook runs
+    guarded autonomy. Every layer is unit-tested on the JVM with a stub backend.
+  </div>
+</section>
+
+<!-- ─────────────────────── USE CASES ─────────────────────── -->
+<section id="usecases" class="page">
+  <span class="section-eyebrow">Use cases</span>
+  <h2>Who Knit is for</h2>
+  <p class="section-intro">
+    Built for people who want AI without giving it their data. These are real workflows where the on-device
+    + agent combination unlocks something cloud chatbots can't do (or shouldn't be trusted to).
+  </p>
+
+  <div class="usecase">
+    <span class="persona">Operator / Founder</span>
+    <h4>"Triage 50 emails in 90 seconds"</h4>
+    <p>Email Triage agent connects to Gmail, applies <code>Priority/High</code> labels to customer escalations and investor pings, ignores newsletters, and drafts replies to the urgent ones — all saved to Drafts. You glance, tap Send on each one.</p>
+  </div>
+
+  <div class="usecase">
+    <span class="persona">Lawyer / Compliance / Procurement</span>
+    <h4>"What does clause 4.2 say about termination?"</h4>
+    <p>Upload a contract PDF. Doc Q&A agent answers strictly from the document. Quotes the exact phrase. Refuses to speculate if the document doesn't cover something. No fear that the model will hallucinate a clause that isn't there.</p>
+  </div>
+
+  <div class="usecase">
+    <span class="persona">Researcher / Analyst</span>
+    <h4>"Summarise this paper and tell me what's uncertain"</h4>
+    <p>Doc Q&A on the arXiv PDF, or Deep Researcher agent for open questions. Structured answers with confidence labels — "the data shows X, but only with the assumption of Y". The Memory tools let the agent remember conclusions across sessions.</p>
+  </div>
+
+  <div class="usecase">
+    <span class="persona">Traveller / Field worker</span>
+    <h4>"AI that works offline"</h4>
+    <p>Download a model on Wi-Fi. Loaded model lives in memory across backgrounding via a foreground service. Chat works on a flight, in a metro tunnel, at a remote site. No network, no degraded mode.</p>
+  </div>
+
+  <div class="usecase">
+    <span class="persona">Driver / Hands-busy</span>
+    <h4>"Talk to it without touching the screen"</h4>
+    <p>Tap 🎧 once, then just speak. Silero VAD knows when you've finished, Whisper transcribes, your agent answers, and a VITS voice reads the reply back — all offline, looping until you exit. No audio ever leaves the phone, unlike the system voice keyboard.</p>
+  </div>
+
+  <div class="usecase">
+    <span class="persona">Privacy-conscious individual</span>
+    <h4>"Therapy-like reflection without the data trail"</h4>
+    <p>Quick Chat or custom-built journaling agent. Conversations sit in an SQLCipher-encrypted DB whose key never leaves the Android Keystore. Even a full device backup can't decrypt them without the Keystore root.</p>
+  </div>
+
+  <div class="usecase">
+    <span class="persona">Indian taxpayer</span>
+    <h4>"Which ITR form, and what 80C deductions apply?"</h4>
+    <p>India Tax Helper agent. Plain-language answers grounded in actual Section references. Distinguishes old vs new tax regime. Always recommends verifying with a CA — never claims authority.</p>
+  </div>
+
+  <div class="usecase">
+    <span class="persona">Multilingual user</span>
+    <h4>"Chat in Tanglish or Hinglish"</h4>
+    <p>Tamil and Hindi Companion agents are bilingual. Mix languages mid-sentence — they follow your lead. Useful for Indian users who don't want to constantly switch keyboards.</p>
+  </div>
+
+  <div class="usecase">
+    <span class="persona">Developer / Tinkerer</span>
+    <h4>"Build my own agent in 5 minutes"</h4>
+    <p>Tap + New Agent → write a system prompt → drop in a knowledge file (optional) → enable tools (optional). Persisted to encrypted prefs, available in the picker immediately. No app rebuild needed.</p>
+  </div>
+</section>
+
+<!-- ─────────────────────── SCOPE ─────────────────────── -->
+<section id="scope" class="page">
+  <span class="section-eyebrow">Scope</span>
+  <h2>What ships today, what's planned, what won't ship</h2>
+
+  <div class="twocol">
+    <div>
+      <h3>Shipping today</h3>
+      <ul>
+        <li>Two inference backends (llama.cpp + LiteRT-LM) with automatic dispatch</li>
+        <li>16 bundled models + your-own-<code>.gguf</code> sideload</li>
+        <li>3 default + 11 starter + unlimited custom agents</li>
+        <li>Gmail Email Triage with user-supplied OAuth</li>
+        <li>Daily Briefing agent (calendar + Gmail + weather + news)</li>
+        <li>Document Q&A (PDF / image / text → RAG)</li>
+        <li>Fully offline voice: Whisper STT, VITS TTS, hands-free VAD loop</li>
+        <li>File generation — agents write <code>.txt</code> / <code>.pdf</code> to Downloads</li>
+        <li>~50 agent tools across 12 categories</li>
+        <li>SQLCipher-encrypted chat history with multi-session threading</li>
+        <li>Edge-swipe / predictive back navigation</li>
+        <li>Foreground service so models survive backgrounding; Wi-Fi-only downloads</li>
+      </ul>
+    </div>
+    <div>
+      <h3>On the roadmap</h3>
+      <ul>
+        <li>Calendar Concierge agent (existing tools, new system prompt)</li>
+        <li>VLM — on-device image understanding (llama.cpp mmproj)</li>
+        <li>LoRA adapter hot-loading</li>
+        <li>Notification triage via NotificationListenerService</li>
+        <li>Health Coach via Health Connect API</li>
+        <li>Slack / Telegram / GitHub / Notion integration tools</li>
+        <li>iOS port (Core ML + Foundation Models)</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3>Explicitly out of scope</h3>
+  <ul>
+    <li><strong>Cloud chat fallback</strong> — Knit's value is the on-device promise. We don't add an OpenAI/Claude proxy.</li>
+    <li><strong>Model training / fine-tuning</strong> — phones don't have the memory or thermal headroom.</li>
+    <li><strong>Banking actions or trades</strong> — agents will surface info; they will never authorise money movement.</li>
+    <li><strong>Always-on wake word</strong> — battery and privacy disaster.</li>
+    <li><strong>WhatsApp / Telegram triage via Accessibility Service</strong> — Play Store will reject it.</li>
+  </ul>
+</section>
+
+<!-- ─────────────────────── SETUP ─────────────────────── -->
+<section id="setup" class="page">
+  <span class="section-eyebrow">Setup</span>
+  <h2>Get running in 3 minutes</h2>
+
+  <h3>Install the APK</h3>
+  <ol class="step-list">
+    <li><strong>Download</strong> the latest <code>Knit-debug.apk</code> from the GitHub Releases page.</li>
+    <li><strong>Allow install from unknown sources</strong> in your Android settings (one-time toggle).</li>
+    <li><strong>Open the app.</strong> On first launch you'll see the model picker.</li>
+    <li><strong>Pick a model</strong> — start with <strong>SmolLM 135M</strong> (159 MB) or <strong>Qwen2.5 0.5B Instruct (LiteRT)</strong> (521 MB) for fastest first impression.</li>
+    <li><strong>Wait for the download</strong> (Wi-Fi-only is off by default; toggle it on in Settings if you're on cell data).</li>
+    <li><strong>Tap an agent</strong> — Quick Chat is the simplest to start with.</li>
+  </ol>
+
+  <h3>Enable voice (optional, one-time)</h3>
+  <ol class="step-list">
+    <li>Settings → <strong>Voice (on-device)</strong>.</li>
+    <li><strong>Download STT model</strong> (~101 MB) for the mic 🎙, and/or <strong>Download TTS voice</strong> (~40 MB) for spoken replies. Use Wi-Fi.</li>
+    <li>Tap <strong>Test voice</strong> to hear it, flip <strong>Speak agent replies</strong> on, and use 🎧 in any chat for hands-free mode (downloads the ~2 MB VAD model on first run).</li>
+  </ol>
+
+  <h3>Enable Email Triage (one-time, ~5 min)</h3>
+  <p>Knit doesn't ship a developer OAuth Client ID. You make your own in Google Cloud — quota and tokens stay yours.</p>
+  <ol class="step-list">
+    <li>
+      Go to <a href="https://console.cloud.google.com/apis/credentials" target="_blank" rel="noopener">console.cloud.google.com → APIs & Services → Credentials</a>.
+      Create credentials → OAuth client ID → Application type <strong>Android</strong> (or Desktop). Google
+      accepts the app's reversed-client-ID redirect automatically for these types — there's no redirect URI
+      to paste.
+    </li>
+    <li>
+      In <strong>APIs & Services → Library</strong>, enable the <strong>Gmail API</strong>.
+    </li>
+    <li>
+      In <strong>OAuth consent screen</strong>, add the three Gmail scopes
+      (<code>gmail.readonly</code>, <code>gmail.modify</code>, <code>gmail.send</code>) and add your Gmail
+      address as a <strong>Test user</strong>.
+    </li>
+    <li>
+      Copy the full Client ID (the whole <code>…apps.googleusercontent.com</code> string). Open Knit →
+      Settings → <strong>Gmail (Email Triage)</strong> → paste it → Save → Connect Gmail.
+    </li>
+  </ol>
+  <div class="callout">
+    <strong>Note:</strong> this build's redirect scheme is fixed to one Google project. Using a different
+    project means rebuilding with that project's reversed-client-ID scheme.
+  </div>
+
+  <h3>Build from source</h3>
+  <p>If you'd rather build the APK yourself, the toolchain is pinned:</p>
+  <pre><code>git clone https://github.com/folkadonis/knit.git
+cd knit
+./gradlew assembleDebug
+# → app/build/outputs/apk/debug/app-debug.apk</code></pre>
+  <p>
+    Requirements: <strong>JDK 17</strong>, <strong>Android SDK 34</strong>, <strong>NDK 27.x</strong> (for llama.cpp native build).
+    Gradle 8.10.2, AGP 8.8.2, Kotlin 2.2.0, KSP 2.3.6, Hilt 2.58, Room 2.7.2 — all pulled by the wrapper / catalog.
+  </p>
+</section>
+
+<!-- ─────────────────────── PRIVACY ─────────────────────── -->
+<section id="privacy" class="page">
+  <span class="section-eyebrow">Privacy</span>
+  <h2>Where your data goes (and doesn't)</h2>
+  <div class="grid">
+    <div class="card">
+      <span class="card-icon">🧠</span>
+      <h4>Inference</h4>
+      <p>Entirely local. Models are downloaded from Hugging Face once; after that, every prompt and token is generated on the device CPU/GPU. Zero network traffic during chat.</p>
+    </div>
+    <div class="card">
+      <span class="card-icon">💾</span>
+      <h4>Chats</h4>
+      <p>SQLCipher-encrypted SQLite (AES-256). The DB key is generated on first run and stored in EncryptedSharedPreferences, wrapped by the Android Keystore master key. A phone backup can't decrypt them.</p>
+    </div>
+    <div class="card">
+      <span class="card-icon">📄</span>
+      <h4>Uploaded documents</h4>
+      <p>EncryptedFile (AES-256-GCM) on disk. Decrypted only at chunk time when the RAG retriever pulls relevant passages. Wiping the app clears them with no recovery path.</p>
+    </div>
+    <div class="card">
+      <span class="card-icon">🔑</span>
+      <h4>Gmail tokens</h4>
+      <p>Access + refresh tokens in EncryptedSharedPreferences. Each user uses their own OAuth Client ID — no shared developer credential to exfiltrate.</p>
+    </div>
+    <div class="card">
+      <span class="card-icon">🌐</span>
+      <h4>Cloud tools (opt-in)</h4>
+      <p>Off by default. When enabled, the <code>web_search</code> tool queries your SearXNG instance (self-hostable, or a public default). Off → only network is model downloads.</p>
+    </div>
+    <div class="card">
+      <span class="card-icon">🎙️</span>
+      <h4>Voice (STT + TTS)</h4>
+      <p>Whisper transcription and VITS synthesis run on-device via sherpa-onnx. Your microphone audio is never uploaded — a deliberate departure from the system voice keyboard, which streams to Google.</p>
+    </div>
+    <div class="card">
+      <span class="card-icon">📥</span>
+      <h4>Generated files</h4>
+      <p>Agent-written <code>.txt</code> / <code>.pdf</code> land in your <code>Downloads/Knit/</code> folder via MediaStore. Created locally from the model's output — nothing is uploaded to make them.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ─────────────────────── DEVELOPER ─────────────────────── -->
+<section id="developer" class="page">
+  <span class="section-eyebrow">About</span>
+  <h2>The developer</h2>
+  <div class="dev-card">
+    <div class="dev-avatar">FN</div>
+    <div>
+      <h4>Folk Nallathambi</h4>
+      <p class="dev-meta">Solo founder · Backend &amp; systems · Building Knit as an Android-first AI gallery</p>
+      <p style="margin: 0 0 14px; color: var(--smoke); font-size: 14.5px;">
+        Knit is the work of one developer figuring out what genuinely useful on-device AI looks like on a
+        mid-range phone. Strong background in backend systems; new to Android development — which is part
+        of why Knit's architecture stays pragmatic: simple stores, simple state flows, no premature
+        abstractions.
+      </p>
+      <div class="dev-links">
+        <a href="https://github.com/folkadonis" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/folkadonis/knit" target="_blank" rel="noopener">Knit repo</a>
+        <a href="mailto:folkadonis7@gmail.com">Email</a>
+      </div>
+    </div>
+  </div>
+
+  <h3>Tech stack</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Layer</th><th>Tech</th></tr></thead>
+      <tbody>
+        <tr><td>UI</td><td>Jetpack Compose + Material 3 + custom Knit theme</td></tr>
+        <tr><td>DI</td><td>Hilt 2.58</td></tr>
+        <tr><td>Persistence</td><td>Room 2.7 (SQLCipher) + EncryptedSharedPreferences</td></tr>
+        <tr><td>LLM inference</td><td>llama.cpp (vendored, KleidiAI on) · LiteRT-LM 0.11.0</td></tr>
+        <tr><td>Voice (STT/TTS/VAD)</td><td>sherpa-onnx 1.13.1 — Whisper · VITS · Silero (ONNX Runtime)</td></tr>
+        <tr><td>OAuth</td><td>AppAuth 0.11.1 (PKCE, reversed-client-ID redirect)</td></tr>
+        <tr><td>RAG</td><td>BM25 + TF-IDF hybrid retriever (hand-rolled)</td></tr>
+        <tr><td>PDF parsing</td><td>PDFBox-Android 2.0.27.0</td></tr>
+        <tr><td>OCR</td><td>Google ML Kit Text Recognition</td></tr>
+        <tr><td>Networking</td><td>java.net.HttpURLConnection (no OkHttp dependency)</td></tr>
+        <tr><td>Build</td><td>Gradle 8.10.2 · AGP 8.8.2 · Kotlin 2.2.0 · KSP 2.3.6 · NDK 27.x</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Licenses</h3>
+  <p style="color: var(--smoke); font-size: 14.5px;">
+    App code: <strong>Apache 2.0</strong>. Models each carry their own license — Apache 2.0 (Qwen, SmolLM,
+    TinyLlama), MIT (Phi-4, DeepSeek-R1 distill), Gemma terms (Gemma 2/3), Llama 3 Community (Llama 3.2),
+    CC-BY-NC-4.0 (xLAM-2 — non-commercial only). LiteRT-LM: Apache 2.0 (Google). llama.cpp: MIT (Georgi
+    Gerganov). sherpa-onnx: Apache 2.0 (k2-fsa). AppAuth: Apache 2.0.
+  </p>
+</section>
+
+<!-- ─────────────────────── FOOTER ─────────────────────── -->
+<footer>
+  <div class="page">
+    <div>
+      <div class="footer-brand">
+        <svg viewBox="0 0 108 108" aria-hidden="true">
+          <rect width="108" height="108" rx="22" fill="#FAF6F4"/>
+          <g fill="none" stroke-width="5" stroke-linecap="round">
+            <path stroke="#4A1942" d="M 18 18 L 30 30 L 42 18 M 42 18 L 54 30 L 66 18 M 66 18 L 78 30 L 90 18"/>
+            <path stroke="#4A1942" d="M 18 36 L 30 48 L 42 36 M 42 36 L 54 48 L 66 36 M 66 36 L 78 48 L 90 36"/>
+            <path stroke="#4A1942" d="M 18 54 L 30 66 L 42 54 M 66 54 L 78 66 L 90 54"/>
+            <path stroke="#D97757" d="M 42 54 L 54 66 L 66 54"/>
+            <path stroke="#4A1942" d="M 18 72 L 30 84 L 42 72 M 42 72 L 54 84 L 66 72 M 66 72 L 78 84 L 90 72"/>
+          </g>
+        </svg>
+        <strong>Knit</strong>
+      </div>
+      <p class="footer-tagline">Local AI. Woven in.</p>
+      <p style="font-size: 13px; max-width: 320px;">
+        Built for phones. Stays on your phone. Open source under Apache 2.0.
+      </p>
+    </div>
+    <div>
+      <h5>Product</h5>
+      <a href="#overview">Overview</a>
+      <a href="#usp">Why Knit</a>
+      <a href="#agents">Agents</a>
+      <a href="#models">Models</a>
+      <a href="#voice">Voice</a>
+      <a href="#usecases">Use cases</a>
+    </div>
+    <div>
+      <h5>Build</h5>
+      <a href="#setup">Setup</a>
+      <a href="#architecture">Architecture</a>
+      <a href="#privacy">Privacy posture</a>
+      <a href="https://github.com/folkadonis/knit" target="_blank" rel="noopener">GitHub</a>
+      <a href="https://github.com/folkadonis/knit/blob/main/README.md" target="_blank" rel="noopener">README</a>
+    </div>
+  </div>
+  <div class="legal">
+    © 2026 Folk Nallathambi · Knit is an on-device AI tool, not a financial / legal / medical advisor.
+  </div>
+</footer>
+
+</body>
+</html>

@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Knit — Android color resources
+  Drop into: app/src/main/res/values/colors.xml
+  Dark mode variant in: app/src/main/res/values-night/colors.xml
+-->
+<resources>
+
+    <!-- Primary palette: Plum -->
+    <color name="plum_50">#F4E6F0</color>
+    <color name="plum_200">#D9B8D2</color>
+    <color name="plum_500">#8E3F80</color>
+    <color name="plum_700">#6B2A60</color>
+    <color name="plum_900">#4A1942</color>
+
+    <!-- Accent palette: Peach -->
+    <color name="peach_50">#FBF1E8</color>
+    <color name="peach_200">#F4D4BE</color>
+    <color name="peach_500">#E8A87C</color>
+    <color name="peach_700">#D97757</color>
+    <color name="peach_900">#B85831</color>
+
+    <!-- Neutrals (warm grays) -->
+    <color name="ink">#1F1A1D</color>
+    <color name="smoke">#5C5358</color>
+    <color name="mist">#B8AFB3</color>
+    <color name="linen">#EFEAEC</color>
+    <color name="cream">#FAF6F4</color>
+    <color name="surface_white">#FFFFFF</color>
+
+    <!-- Semantic colors -->
+    <color name="success">#6B8E5A</color>
+    <color name="success_bg">#F0E8DD</color>
+    <color name="warning">#C28B2E</color>
+    <color name="warning_bg">#F5E6D3</color>
+    <color name="danger">#A8463A</color>
+    <color name="danger_bg">#F4DDD8</color>
+    <color name="info">#3E6478</color>
+    <color name="info_bg">#DDE5E8</color>
+
+    <!-- Semantic role tokens (mapped to base colors) -->
+    <color name="brand_primary">@color/plum_900</color>
+    <color name="brand_accent">@color/peach_700</color>
+    <color name="background_app">@color/cream</color>
+    <color name="background_surface">@color/surface_white</color>
+    <color name="background_subtle">@color/linen</color>
+    <color name="text_primary">@color/ink</color>
+    <color name="text_secondary">@color/smoke</color>
+    <color name="text_disabled">@color/mist</color>
+    <color name="border_default">@color/linen</color>
+    <color name="border_emphasized">@color/mist</color>
+    <color name="border_focused">@color/plum_900</color>
+
+    <!-- Tool call surfaces -->
+    <color name="tool_call_bg">@color/peach_50</color>
+    <color name="tool_call_border">@color/peach_200</color>
+    <color name="tool_call_text">@color/peach_900</color>
+
+    <!-- Chat bubble surfaces -->
+    <color name="user_bubble_bg">@color/plum_50</color>
+    <color name="user_bubble_text">@color/plum_900</color>
+    <color name="assistant_bubble_bg">@color/surface_white</color>
+    <color name="assistant_bubble_border">@color/linen</color>
+    <color name="assistant_bubble_text">@color/ink</color>
+
+</resources>

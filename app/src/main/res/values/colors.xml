@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- A handful of Knit tokens that the platform / pre-Compose surfaces need.
+         The full palette lives in app/src/main/java/com/privateai/gallery/ui/theme/KnitTheme.kt. -->
+    <color name="knit_cream">#FAF6F4</color>
+    <color name="knit_ink">#1F1A1D</color>
+    <color name="knit_plum_900">#4A1942</color>
+</resources>

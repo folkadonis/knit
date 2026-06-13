@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+    <!-- On-device speech-to-text (Phase 1 voice input via sherpa-onnx Whisper). -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <application
+        android:name=".App"
+        android:label="@string/app_name"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher_round"
+        android:theme="@style/Theme.PrivateAIGallery"
+        android:enableOnBackInvokedCallback="true">
+        <activity
+            android:name=".ui.MainActivity"
+            android:exported="true"
+            android:theme="@style/Theme.Knit.Splash">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".inference.InferenceService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
+
+        <!-- OAuth sign-in screen for Gmail. Inherits the app theme so we
+             don't have to declare one (Theme.PrivateAIGallery isn't an
+             AppCompat theme and Activity lifecycle objects don't need one). -->
+        <activity
+            android:name=".gmail.ConnectGmailActivity"
+            android:exported="false" />
+
+        <!-- AppAuth's RedirectUriReceiverActivity is declared by the library
+             manifest with the appAuthRedirectScheme placeholder. We provide
+             the placeholder value in defaultConfig.manifestPlaceholders. -->
+    </application>
+
+</manifest>

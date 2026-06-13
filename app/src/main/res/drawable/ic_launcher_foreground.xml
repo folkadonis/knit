@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Knit lattice mark for app icon foreground.
+     3 columns × 4 rows of V-shaped stitches, the accent stitch at
+     (col=2, row=3) is rendered in Peach 700 (#D97757); all others in
+     Plum 900 (#4A1942). The mark is centered in the 108dp safe area
+     so it doesn't get clipped by aggressive launcher masks. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Row 1 -->
+    <path
+        android:pathData="M 18 18 L 30 30 L 42 18 M 42 18 L 54 30 L 66 18 M 66 18 L 78 30 L 90 18"
+        android:strokeColor="#4A1942"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <!-- Row 2 -->
+    <path
+        android:pathData="M 18 36 L 30 48 L 42 36 M 42 36 L 54 48 L 66 36 M 66 36 L 78 48 L 90 36"
+        android:strokeColor="#4A1942"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <!-- Row 3 left + right (Plum) -->
+    <path
+        android:pathData="M 18 54 L 30 66 L 42 54 M 66 54 L 78 66 L 90 54"
+        android:strokeColor="#4A1942"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <!-- Row 3 center (Peach accent) -->
+    <path
+        android:pathData="M 42 54 L 54 66 L 66 54"
+        android:strokeColor="#D97757"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <!-- Row 4 -->
+    <path
+        android:pathData="M 18 72 L 30 84 L 42 72 M 42 72 L 54 84 L 66 72 M 66 72 L 78 84 L 90 72"
+        android:strokeColor="#4A1942"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+</vector>
