@@ -2,6 +2,7 @@ package com.privateai.gallery.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.privateai.gallery.mcp.McpCatalog
 import com.privateai.gallery.mcp.McpConfig
 import com.privateai.gallery.mcp.McpSessionManager
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -33,11 +34,24 @@ class McpSettingsViewModel @Inject constructor(
         refresh()
     }
 
+    /** Curated provider directory shown in the "Browse catalog" UI. */
+    val catalog: List<McpCatalog.Entry> = McpCatalog.entries
+
     /** Returns an error message, or null on success (then reconnects). */
     fun addServer(name: String, url: String, token: String): String? {
         val err = config.addServer(name, url, token)
         if (err == null) refresh()
         return err
+    }
+
+    /**
+     * Connects a provider from the catalog: builds the URL/token from the
+     * user's key (+ slug) and stores it. Returns an error message or null.
+     */
+    fun addFromCatalog(entry: McpCatalog.Entry, apiKey: String, slug: String): String? {
+        val conn = McpCatalog.buildConnection(entry, apiKey, slug)
+            .getOrElse { return it.message ?: "Invalid connection details" }
+        return addServer(conn.name, conn.url, conn.token)
     }
 
     fun removeServer(id: String) {

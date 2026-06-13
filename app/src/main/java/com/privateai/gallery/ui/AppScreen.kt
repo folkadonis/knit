@@ -1868,6 +1868,12 @@ private fun McpSection() {
     var url by remember { mutableStateOf("") }
     var token by remember { mutableStateOf("") }
     var addError by remember { mutableStateOf<String?>(null) }
+    var selectedCatalogId by remember { mutableStateOf<String?>(null) }
+    var catalogKey by remember { mutableStateOf("") }
+    var catalogSlug by remember { mutableStateOf("") }
+    var catalogError by remember { mutableStateOf<String?>(null) }
+    var showManual by remember { mutableStateOf(false) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
 
     SettingsSection("Connections (MCP)") {
         Text(
@@ -1919,31 +1925,118 @@ private fun McpSection() {
                 }
             }
 
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                singleLine = true,
-                label = { Text("Name", style = KnitTheme.typography.caption) },
-                modifier = Modifier.fillMaxWidth(),
+            // ── Catalog: pick a hosted gateway/registry and connect with one key ──
+            Text(
+                "Add from catalog",
+                style = KnitTheme.typography.body,
+                color = KnitTheme.colors.ink,
             )
-            OutlinedTextField(
-                value = url,
-                onValueChange = { url = it },
-                singleLine = true,
-                label = { Text("Server URL (https://…)", style = KnitTheme.typography.caption) },
-                modifier = Modifier.fillMaxWidth(),
+            Text(
+                "Hosted gateways run the actual integrations (WhatsApp, Instagram, Kite, Slack…) " +
+                    "and expose them over one endpoint. Pick a provider, paste your key.",
+                style = KnitTheme.typography.caption,
+                color = KnitTheme.colors.smoke,
             )
-            OutlinedTextField(
-                value = token,
-                onValueChange = { token = it },
-                singleLine = true,
-                label = { Text("Bearer token (optional)", style = KnitTheme.typography.caption) },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
+            vm.catalog.forEach { entry ->
+                val isOpen = selectedCatalogId == entry.id
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, KnitTheme.colors.mist, RoundedCornerShape(8.dp))
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                "${entry.name}  ·  ${entry.category}",
+                                style = KnitTheme.typography.body,
+                                color = KnitTheme.colors.ink,
+                            )
+                            Text(entry.description, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+                        }
+                        KnitOutlinedButton(
+                            onClick = {
+                                selectedCatalogId = if (isOpen) null else entry.id
+                                catalogKey = ""; catalogSlug = ""; catalogError = null
+                            },
+                            label = if (isOpen) "Close" else "Connect",
+                        )
+                    }
+                    if (isOpen) {
+                        Text(entry.helpText, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+                        TextButton(onClick = {
+                            runCatching {
+                                ctx.startActivity(
+                                    android.content.Intent(
+                                        android.content.Intent.ACTION_VIEW,
+                                        android.net.Uri.parse(entry.helpUrl),
+                                    ),
+                                )
+                            }
+                        }) { Text("Open ${entry.helpUrl}", style = KnitTheme.typography.caption) }
+                        if (entry.needsSlug) {
+                            OutlinedTextField(
+                                value = catalogSlug,
+                                onValueChange = { catalogSlug = it },
+                                singleLine = true,
+                                label = { Text("Server slug", style = KnitTheme.typography.caption) },
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                        }
+                        OutlinedTextField(
+                            value = catalogKey,
+                            onValueChange = { catalogKey = it },
+                            singleLine = true,
+                            label = { Text(entry.keyLabel, style = KnitTheme.typography.caption) },
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        KnitOutlinedButton(
+                            onClick = {
+                                catalogError = vm.addFromCatalog(entry, catalogKey, catalogSlug)
+                                if (catalogError == null) {
+                                    selectedCatalogId = null; catalogKey = ""; catalogSlug = ""
+                                }
+                            },
+                            enabled = catalogKey.isNotBlank() && (!entry.needsSlug || catalogSlug.isNotBlank()),
+                            label = "Connect ${entry.name}",
+                        )
+                        catalogError?.let {
+                            Text(it, style = KnitTheme.typography.caption, color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+
+            // ── Manual add (collapsed by default) ──
+            TextButton(onClick = { showManual = !showManual }) {
+                Text(
+                    if (showManual) "Hide manual setup" else "Add manually (any MCP server URL)",
+                    style = KnitTheme.typography.caption,
+                )
+            }
+            if (showManual) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    singleLine = true,
+                    label = { Text("Name", style = KnitTheme.typography.caption) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = url,
+                    onValueChange = { url = it },
+                    singleLine = true,
+                    label = { Text("Server URL (https://…)", style = KnitTheme.typography.caption) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = { token = it },
+                    singleLine = true,
+                    label = { Text("Bearer token (optional)", style = KnitTheme.typography.caption) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 KnitOutlinedButton(
                     onClick = {
                         addError = vm.addServer(name, url, token)
@@ -1952,15 +2045,16 @@ private fun McpSection() {
                     enabled = url.isNotBlank(),
                     label = "Add server",
                 )
-                KnitOutlinedButton(
-                    onClick = { vm.refresh() },
-                    enabled = !busy && servers.any { it.enabled },
-                    label = if (busy) "Connecting…" else "Reconnect",
-                )
+                addError?.let {
+                    Text(it, style = KnitTheme.typography.caption, color = MaterialTheme.colorScheme.error)
+                }
             }
-            addError?.let {
-                Text(it, style = KnitTheme.typography.caption, color = MaterialTheme.colorScheme.error)
-            }
+
+            KnitOutlinedButton(
+                onClick = { vm.refresh() },
+                enabled = !busy && servers.any { it.enabled },
+                label = if (busy) "Connecting…" else "Reconnect all",
+            )
         }
     }
 }
