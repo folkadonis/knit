@@ -1654,6 +1654,8 @@ private fun SettingsScreen(
 
         VoiceSection()
 
+        DebugSection()
+
         // Agents management section
         val agentList by mainViewModel.agents.collectAsState()
         SettingsSection("Agents") {
@@ -1751,6 +1753,61 @@ private fun CloudToolsSection(vm: CloudToolsViewModel = hiltViewModel()) {
             enabled = enabled && urlInput.trim().trimEnd('/') != url,
             label = "Save endpoint",
         )
+    }
+}
+
+/** Debug section — reliability-layer intervention counters, collapsed by
+ *  default. Lets you watch how often each safeguard fires across a session. */
+@Composable
+private fun DebugSection() {
+    val vm: DebugViewModel = hiltViewModel()
+    val counters by vm.counters.collectAsState()
+    var expanded by remember { mutableStateOf(false) }
+
+    SettingsSection("Debug") {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text("Reliability telemetry", style = KnitTheme.typography.body, color = KnitTheme.colors.ink)
+                Text(
+                    "How often each safeguard fired this session",
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.smoke,
+                )
+            }
+            Switch(checked = expanded, onCheckedChange = {
+                expanded = it
+                if (it) vm.refresh()
+            })
+        }
+
+        if (expanded) {
+            DebugViewModel.LABELS.forEach { (key, label, meaning) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = KnitTheme.typography.body, color = KnitTheme.colors.ink)
+                        Text(meaning, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+                    }
+                    Text(
+                        "${counters[key] ?: 0}",
+                        style = KnitTheme.typography.body,
+                        color = KnitTheme.colors.plum900,
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                KnitOutlinedButton(onClick = { vm.refresh() }, label = "Refresh")
+                KnitOutlinedButton(onClick = { vm.reset() }, label = "Reset counters")
+            }
+        }
     }
 }
 
