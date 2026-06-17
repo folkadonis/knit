@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Knit — Local AI. Woven in.</title>
-<meta name="description" content="On-device LLM gallery for Android with agentic Gmail triage, RAG document Q&A, and tool-using assistants. Built for phones, stays on your phone.">
+<meta name="description" content="On-device LLM gallery for Android with agentic Gmail triage, RAG document Q&A, tool-using assistants, and opt-in MCP connections. Built for phones, stays on your phone.">
 <style>
   :root {
     /* Knit theme — light mode, pulled verbatim from KnitTheme.kt */
@@ -525,6 +525,7 @@
       <a href="#agents">Agents</a>
       <a href="#models">Models</a>
       <a href="#voice">Voice</a>
+      <a href="#connections">Connections</a>
       <a href="#architecture">How it works</a>
       <a href="#usecases">Use cases</a>
       <a href="#setup">Setup</a>
@@ -558,6 +559,7 @@
     <span class="badge badge-accent">⚡ GPU-accelerated</span>
     <span class="badge">📦 16 bundled models</span>
     <span class="badge">🛠️ ~50 agent tools</span>
+    <span class="badge">🔌 opt-in MCP connections</span>
     <span class="badge">🎧 offline voice (STT + TTS)</span>
     <span class="badge">📄 RAG document Q&A</span>
   </div>
@@ -588,6 +590,7 @@
         <li><strong>Answers questions from your documents</strong> via BM25 + TF-IDF hybrid retrieval</li>
         <li><strong>Generates files</strong> — agents can write a <code>.txt</code> or render a <code>.pdf</code> straight to your Downloads</li>
         <li><strong>Provides ~50 tools</strong> agents can call: web fetch, weather, news, calendar, calculator, units, files, memory, finance, translation, OCR</li>
+        <li><strong>Connects MCP servers</strong> (opt-in, off by default) — link a hosted gateway and its tools merge into the agent toolset, on-device tools always winning name collisions</li>
       </ul>
     </div>
     <div>
@@ -783,6 +786,53 @@
   </div>
 </section>
 
+<!-- ─────────────────────── CONNECTIONS (MCP) ─────────────────────── -->
+<section id="connections" class="page">
+  <span class="section-eyebrow">Connections</span>
+  <h2>Reach past the phone — on your terms</h2>
+  <p class="section-intro">
+    Everything above runs on-device. But sometimes you want an agent to touch a real service — Slack,
+    GitHub, Notion, your inbox at large. Knit speaks the <strong>Model Context Protocol</strong> as a
+    remote client: link an MCP server and its tools appear to your agents, alongside the native ones.
+    <strong>Off by default</strong> — Knit stays fully on-device until you flip the switch, and the UI is
+    blunt that calls to these tools leave the phone.
+  </p>
+
+  <div class="grid">
+    <div class="card">
+      <span class="card-icon">🔌</span>
+      <h4>One key, many apps</h4>
+      <p>Pick a hosted gateway from the built-in catalog (Composio, Smithery), paste one API key, and the
+        apps you've connected there — Gmail, Slack, Instagram, Notion, GitHub, 250+ — show up as tools. Or
+        add any MCP server URL by hand.</p>
+      <span class="card-cta">Settings → Connections (MCP)</span>
+    </div>
+    <div class="card">
+      <span class="card-icon">🔒</span>
+      <h4>Opt-in &amp; encrypted</h4>
+      <p>Global switch is off until you enable it. Server URLs are HTTPS-only (localhost excepted for dev);
+        API keys live in EncryptedSharedPreferences. Disable a server and its tools vanish on the next turn.</p>
+      <span class="card-cta">Off by default</span>
+    </div>
+    <div class="card">
+      <span class="card-icon">🛡️</span>
+      <h4>Hardened against rogue servers</h4>
+      <p>A remote tool can never shadow a built-in one — collisions are dropped on a normalised name so
+        lookalikes can't impersonate the consent-gated Gmail send. Untrusted tool names/descriptions are
+        sanitised before they ever reach the prompt (injection defense). Pipeline agents keep a fixed tool
+        surface regardless of what's connected.</p>
+      <span class="card-cta">Built-in tools always win</span>
+    </div>
+  </div>
+
+  <div class="callout">
+    <strong>Why a gateway, not bundled apps?</strong> MCP servers are programs, not Android apps — a phone
+    can't host them, and services like WhatsApp or Kite ship no plug-and-play endpoint. A hosted gateway
+    runs the servers and exposes them over one HTTPS endpoint Knit connects to. Knit makes <em>connecting</em>
+    a one-key affair; the gateway does the running.
+  </div>
+</section>
+
 <!-- ─────────────────────── ARCHITECTURE ─────────────────────── -->
 <section id="architecture" class="page">
   <span class="section-eyebrow">How it works</span>
@@ -814,7 +864,8 @@
 <span class="layer-label">│</span>  Agent + tool layer                                      <span class="layer-label">│</span>
 <span class="layer-label">│</span>    PromptBuilder + ChatTemplate (Qwen / Llama / Gemma /  <span class="layer-label">│</span>
 <span class="layer-label">│</span>       Phi-4) → tool loop → ToolCallParser →              <span class="layer-label">│</span>
-<span class="layer-label">│</span>       <span class="accent">RealToolRegistry (~50 tools)</span>                       <span class="layer-label">│</span>
+<span class="layer-label">│</span>       <span class="accent">RealToolRegistry (~50 tools + merged MCP)</span>          <span class="layer-label">│</span>
+<span class="layer-label">│</span>    <span class="accent">McpSessionManager</span> ← remote MCP servers (opt-in)      <span class="layer-label">│</span>
 <span class="layer-label">└─────────┬────────────────────────────────────────────────┘</span>
           │
 <span class="layer-label">┌─────────▼────────────────────────────────────────────────┐</span>
@@ -880,7 +931,9 @@
   </div>
   <div class="callout">
     Backward compatible by design: a tool with no schema skips validation, an agent with no playbook runs
-    guarded autonomy. Every layer is unit-tested on the JVM with a stub backend.
+    guarded autonomy. Every layer is unit-tested on the JVM with a stub backend. <strong>Settings → Debug</strong>
+    surfaces live counters for each safeguard — playbook vs guarded runs, context trims, tool-JSON retries,
+    dedup breaks, grounding regens — so you can watch the framework actually firing.
   </div>
 </section>
 
@@ -966,6 +1019,9 @@
         <li>Fully offline voice: Whisper STT, VITS TTS, hands-free VAD loop</li>
         <li>File generation — agents write <code>.txt</code> / <code>.pdf</code> to Downloads</li>
         <li>~50 agent tools across 12 categories</li>
+        <li>Opt-in MCP connections — hosted-gateway catalog (Composio / Smithery) or any MCP server URL</li>
+        <li>4-layer reliability framework (context budgeter, typed schemas, hardened parser + dedup, playbooks + numeric grounding)</li>
+        <li>Settings → Debug panel with live reliability telemetry</li>
         <li>SQLCipher-encrypted chat history with multi-session threading</li>
         <li>Edge-swipe / predictive back navigation</li>
         <li>Foreground service so models survive backgrounding; Wi-Fi-only downloads</li>
@@ -979,7 +1035,7 @@
         <li>LoRA adapter hot-loading</li>
         <li>Notification triage via NotificationListenerService</li>
         <li>Health Coach via Health Connect API</li>
-        <li>Slack / Telegram / GitHub / Notion integration tools</li>
+        <li>MCP OAuth servers + resources/prompts (Slack / GitHub / Notion etc. work today via gateway API keys)</li>
         <li>iOS port (Core ML + Foundation Models)</li>
       </ul>
     </div>
@@ -1180,6 +1236,7 @@ cd knit
       <a href="#agents">Agents</a>
       <a href="#models">Models</a>
       <a href="#voice">Voice</a>
+      <a href="#connections">Connections</a>
       <a href="#usecases">Use cases</a>
     </div>
     <div>
