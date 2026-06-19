@@ -111,6 +111,45 @@ class McpClient(private val transport: McpTransport) {
         return McpResult(text = joinedText, isError = isError)
     }
 
+    /**
+     * Lists the resources the server exposes (`resources/list`).
+     *
+     * Servers that don't implement resources reply with a JSON-RPC "method not
+     * found" error, which surfaces as an exception — callers (see
+     * [McpToolSource]) treat that as "no resources" rather than a failure.
+     *
+     * @return Parsed resources; empty list if the server advertises none.
+     */
+    suspend fun resourcesList(): List<McpResource> {
+        val result = transport.rpc("resources/list", null)
+        val arr = result.jsonObject["resources"]?.jsonArray ?: return emptyList()
+        return arr.mapNotNull { element ->
+            val obj = element as? JsonObject ?: return@mapNotNull null
+            val uri = (obj["uri"] as? JsonPrimitive)?.content?.takeIf { it.isNotBlank() }
+                ?: return@mapNotNull null
+            McpResource(
+                uri = uri,
+                name = (obj["name"] as? JsonPrimitive)?.content ?: uri,
+                description = (obj["description"] as? JsonPrimitive)?.content ?: "",
+                mimeType = (obj["mimeType"] as? JsonPrimitive)?.content ?: "",
+            )
+        }
+    }
+
+    /**
+     * Reads a resource by [uri] (`resources/read`). All text content parts are
+     * joined with blank lines; binary (`blob`) parts are skipped (out of scope).
+     */
+    suspend fun readResource(uri: String): McpResult {
+        val params = buildJsonObject { put("uri", uri) }
+        val result = transport.rpc("resources/read", params)
+        val contents = result.jsonObject["contents"]?.jsonArray
+            ?: return McpResult(text = "", isError = false)
+        val textParts = contents.mapNotNull { (it as? JsonObject)?.get("text") }
+            .mapNotNull { (it as? JsonPrimitive)?.content }
+        return McpResult(text = textParts.joinToString("\n\n"), isError = false)
+    }
+
     companion object {
         /** Protocol version this client announces during handshake. */
         private const val PROTOCOL_VERSION = "2024-11-05"

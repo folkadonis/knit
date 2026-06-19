@@ -37,7 +37,7 @@ class McpSessionManager @Inject constructor(
             try {
                 val client = McpClient(HttpMcpTransport(server.url, server.token))
                 client.initialize()
-                val tools = McpToolSource.toTools(client)
+                val tools = McpToolSource.toTools(client, server.name)
                 allTools += tools
                 statuses += ServerStatus(server.name, tools.size)
             } catch (e: Exception) {

@@ -30,3 +30,18 @@ data class McpResult(
     val text: String,
     val isError: Boolean,
 )
+
+/**
+ * One readable resource advertised by a remote MCP server (`resources/list`).
+ *
+ * @param uri         Opaque identifier passed back to `resources/read`.
+ * @param name        Human-readable label.
+ * @param description Optional summary.
+ * @param mimeType    Optional MIME type (e.g. "text/plain"); blank when unknown.
+ */
+data class McpResource(
+    val uri: String,
+    val name: String,
+    val description: String = "",
+    val mimeType: String = "",
+)
