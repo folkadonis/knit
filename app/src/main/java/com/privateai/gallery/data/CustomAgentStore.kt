@@ -541,7 +541,7 @@ Hard rules:
             AgentSpec(
                 agentId = "seed-app-concierge",
                 name = "App Concierge",
-                icon = "🚀",
+                icon = "📱",
                 description = "Your phone's launcher-assistant: opens apps, plays music, pulls up directions, and tells you what's installed — all by asking.",
                 systemPrompt = """You are App Concierge — a hands-free assistant for the apps on the user's phone.
 
