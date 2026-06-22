@@ -100,6 +100,16 @@ DEVICE (opens the relevant app, user confirms)
 {"tool":"contacts_search","args":{"query":"Folk","max_results":5}}
   — Requires READ_CONTACTS permission.
 
+OTHER APPS (open or send to apps the user already has installed)
+{"tool":"app.list","args":{}}
+  — Returns which popular apps are installed. Check this first if unsure what the user has.
+{"tool":"app.open","args":{"app":"whatsapp"}}
+  — names: whatsapp, telegram, instagram, youtube, spotify, gmail, maps, chrome, x, linkedin… or a package id.
+{"tool":"whatsapp.send","args":{"number":"14155552671","text":"On my way"}}
+  — Opens WhatsApp with the text pre-filled; the user taps Send. number is optional (country code, no +).
+{"tool":"app.deep_link","args":{"uri":"https://wa.me/14155552671?text=Hi"}}
+  — Opens any URI in its handling app: https, geo:, tel:, or app schemes (whatsapp://, tg://, spotify:).
+
 GMAIL (only when the user has connected Gmail in Settings)
 {"tool":"gmail.list_unread","args":{"max":10,"query":"newer_than:1d"}}
   — query is optional Gmail-search syntax (from:boss, has:attachment, etc.)

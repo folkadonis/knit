@@ -13,6 +13,56 @@
     <!-- On-device speech-to-text (Phase 1 voice input via sherpa-onnx Whisper). -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!--
+      Android 11+ package visibility for the cross-app tools (app.open / app.list /
+      app.deep_link / whatsapp.send). Intent filters cover the generic Intent tools
+      (share, dial, mailto, view); the explicit <package> list mirrors
+      KNOWN_APP_PACKAGES so app.open/app.list can see those apps. We deliberately
+      do NOT request QUERY_ALL_PACKAGES (a Play-restricted permission).
+    -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="text/plain" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="https" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW" />
+            <data android:scheme="geo" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="mailto" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SENDTO" />
+            <data android:scheme="smsto" />
+        </intent>
+        <package android:name="com.whatsapp" />
+        <package android:name="org.telegram.messenger" />
+        <package android:name="org.thoughtcrime.securesms" />
+        <package android:name="com.instagram.android" />
+        <package android:name="com.facebook.orca" />
+        <package android:name="com.facebook.katana" />
+        <package android:name="com.google.android.youtube" />
+        <package android:name="com.spotify.music" />
+        <package android:name="com.google.android.gm" />
+        <package android:name="com.android.chrome" />
+        <package android:name="com.google.android.apps.maps" />
+        <package android:name="com.twitter.android" />
+        <package android:name="com.linkedin.android" />
+        <package android:name="com.Slack" />
+        <package android:name="com.discord" />
+        <package android:name="com.reddit.frontpage" />
+        <package android:name="com.netflix.mediaclient" />
+    </queries>
+
     <application
         android:name=".App"
         android:label="@string/app_name"

@@ -173,6 +173,11 @@ class RealToolRegistry @Inject constructor(
         jsonQueryTool(),
         // Share
         shareContentTool(context),
+        // Other apps (reach installed apps via Intents — no restricted permission)
+        appOpenTool(context),
+        appListTool(context),
+        appDeepLinkTool(context),
+        whatsAppSendTool(context),
         // Conversation history
         conversationSearchTool(conversations),
         recentConversationsTool(conversations),
