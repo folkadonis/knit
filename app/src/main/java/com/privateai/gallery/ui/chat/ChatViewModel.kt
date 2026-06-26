@@ -11,7 +11,7 @@ import com.privateai.gallery.rag.KnowledgeAugmenter
 import com.privateai.gallery.tools.CloudToolsAccess
 import com.privateai.gallery.tools.ToolRegistry
 import com.privateai.gallery.tools.ARTIFACTS_PROMPT_ADDENDUM
-import com.privateai.gallery.tools.ON_DEVICE_TOOLS_ADDENDUM
+import com.privateai.gallery.tools.toolsAddendum
 import com.privateai.gallery.tools.WEB_SEARCH_PROMPT_ADDENDUM
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -82,6 +82,8 @@ class ChatViewModel @Inject constructor(
     private var currentUsesTools: Boolean = false
     /** Mirrors AgentSpec.skipGlobalToolAddendum for the currently-active session. */
     private var currentSkipGlobalToolAddendum: Boolean = false
+    /** Mirrors AgentSpec.toolScope — category keys for per-agent tool docs. */
+    private var currentToolScope: List<String> = emptyList()
     /** Mirrors AgentSpec.speaksReplies — when true, this agent reads replies aloud. */
     private var currentSpeaksReplies: Boolean = false
 
@@ -113,6 +115,7 @@ class ChatViewModel @Inject constructor(
         usesTools: Boolean = false,
         skipGlobalToolAddendum: Boolean = false,
         speaksReplies: Boolean = false,
+        toolScope: List<String> = emptyList(),
         context: String = "",
         sessionId: String = "",
     ) {
@@ -138,6 +141,7 @@ class ChatViewModel @Inject constructor(
         currentSystemPrompt = systemPrompt
         currentUsesTools = usesTools
         currentSkipGlobalToolAddendum = skipGlobalToolAddendum
+        currentToolScope = toolScope
         currentSpeaksReplies = speaksReplies
 
         // Clear UI synchronously before any I/O so old messages never flash.
@@ -175,7 +179,7 @@ class ChatViewModel @Inject constructor(
         val mcpDocs = tools.mcpToolDocs(compact = true)
         val mcpSection = if (mcpDocs.isBlank()) "" else
             "\n\nCONNECTED TOOLS (from MCP servers the user linked in Settings; calls go to that server):\n$mcpDocs\n"
-        return ON_DEVICE_TOOLS_ADDENDUM + mcpSection
+        return toolsAddendum(currentToolScope) + mcpSection
     }
 
     /** Renders the active session as a markdown transcript suitable for

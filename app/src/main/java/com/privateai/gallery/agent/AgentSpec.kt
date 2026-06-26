@@ -22,6 +22,11 @@ data class AgentSpec(
      *  lists the JSON call format for the specific tools it needs —
      *  drastically cuts the prefix on small-context models. */
     @SerialName("skip_global_tool_addendum") val skipGlobalToolAddendum: Boolean = false,
+    /** Category keys (web, math, apps, comms, gmail…) the agent's tool docs are
+     *  scoped to. Only those sections are prefilled, cutting time-to-first-token.
+     *  Empty = the full cheat-sheet (every tool). Ignored when usesTools=false or
+     *  skipGlobalToolAddendum=true. */
+    @SerialName("tool_scope") val toolScope: List<String> = emptyList(),
     /** Speech mode: when true, the agent reads each reply aloud via on-device
      *  TTS (requires the voice model — Settings → Voice). Per-agent override of
      *  the global "speak replies" toggle. */

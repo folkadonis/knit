@@ -154,6 +154,7 @@ Always:
 - State your confidence; if something can't be known without running it, say so.
 - Be direct. Skip flattery, skip disclaimers.""",
                 usesTools = true,
+                toolScope = listOf("web", "research", "math", "files", "data", "datetime"),
                 examples = listOf(
                     "Review this function and tell me what can go wrong.",
                     "Should I use a message queue or direct HTTP calls for this flow?",
@@ -306,6 +307,7 @@ Hard rules:
 - Don't give advice that needs their full financial picture without flagging that caveat.
 - Always end with: "Verify with a CA or the Income Tax / GST portal before acting — rules change every year."""",
                 usesTools = true,
+                toolScope = listOf("web", "math", "finance", "datetime"),
                 examples = listOf(
                     "I'm a salaried employee. Which ITR form should I file?",
                     "What deductions can I claim under the new tax regime?",
@@ -530,6 +532,7 @@ Hard rules:
 - Never invent a phone number or email. If a contact is named but you don't have their number, say so and offer share_content instead.
 - Never say "message sent" — you open it; they send it.""",
                 usesTools = true,
+                toolScope = listOf("comms", "apps"),
                 examples = listOf(
                     "WhatsApp my mum: running 20 minutes late, start dinner without me.",
                     "Text +1 415 555 2671 that the meeting moved to 3pm.",
@@ -560,6 +563,7 @@ Hard rules:
 - The target app opens for the user to act in — you're a launcher, not an autopilot. Don't claim you did something inside another app (played a specific song, posted, etc.); you opened it.
 - Never guess a package id you're unsure of — use a friendly name or call app.list first.""",
                 usesTools = true,
+                toolScope = listOf("apps", "weathermap", "deviceutil"),
                 examples = listOf(
                     "Open WhatsApp.",
                     "What messaging apps do I have installed?",

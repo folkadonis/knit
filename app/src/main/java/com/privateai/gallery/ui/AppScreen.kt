@@ -1071,6 +1071,7 @@ private fun ChattingScreen(
             usesTools = agent.usesTools,
             skipGlobalToolAddendum = agent.skipGlobalToolAddendum,
             speaksReplies = agent.speaksReplies,
+            toolScope = agent.toolScope,
             context = context,
             sessionId = resolved,
         )
