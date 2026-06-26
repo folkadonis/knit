@@ -1762,6 +1762,7 @@ private fun CloudToolsSection(vm: CloudToolsViewModel = hiltViewModel()) {
 private fun DebugSection() {
     val vm: DebugViewModel = hiltViewModel()
     val counters by vm.counters.collectAsState()
+    val accelerator by vm.accelerator.collectAsState()
     var expanded by remember { mutableStateOf(false) }
 
     SettingsSection("Debug") {
@@ -1784,6 +1785,24 @@ private fun DebugSection() {
         }
 
         if (expanded) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("Inference accelerator", style = KnitTheme.typography.body, color = KnitTheme.colors.ink)
+                    Text(
+                        "Where the loaded model runs. A LiteRT model on CPU means it fell back — much slower; try a GPU-friendly quant.",
+                        style = KnitTheme.typography.caption,
+                        color = KnitTheme.colors.smoke,
+                    )
+                }
+                Text(
+                    accelerator.ifBlank { "none" },
+                    style = KnitTheme.typography.body,
+                    color = if (accelerator.startsWith("CPU")) MaterialTheme.colorScheme.error else KnitTheme.colors.plum900,
+                )
+            }
             DebugViewModel.LABELS.forEach { (key, label, meaning) ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),

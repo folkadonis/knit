@@ -35,4 +35,12 @@ interface InferenceBackend {
      * previous one's history.
      */
     suspend fun resetSession() {}
+
+    /**
+     * Human-readable accelerator the loaded model is actually running on —
+     * "GPU", "CPU", "CPU (llama.cpp)", or "" when nothing is loaded. LiteRT-LM
+     * silently falls back from GPU to CPU for quants without a GPU kernel
+     * (e.g. q8 .task), which tanks latency; surfacing this lets the user see it.
+     */
+    fun activeAccelerator(): String = ""
 }

@@ -35,6 +35,8 @@ class LlamaCppBackend @Inject constructor() : InferenceBackend {
 
     override fun isLoaded(): Boolean = loaded
 
+    override fun activeAccelerator(): String = if (loaded) "CPU (llama.cpp)" else ""
+
     override fun generate(prompt: String, params: GenerationParams, stopMarkers: List<String>): Flow<String> {
         val acc = StringBuilder()
         var emitted = 0

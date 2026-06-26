@@ -39,6 +39,10 @@ class LiteRtLmBackend @Inject constructor(
     private var engine: Engine? = null
     private var conversation: Conversation? = null
     @Volatile private var loaded = false
+    // Which backend actually initialized — "GPU" or "CPU". LiteRT silently falls
+    // back to CPU for quants without a GPU kernel; CPU prefill is far slower, so
+    // we surface this (Debug panel) to explain a sluggish "GPU" model.
+    @Volatile private var accelerator = ""
     // We pull the system prompt out of each templated prompt and feed it to
     // Conversation's systemInstruction. If a later turn carries a different
     // system prompt (e.g. tool addendum added on agent switch), recreate the
@@ -61,8 +65,8 @@ class LiteRtLmBackend @Inject constructor(
             // Try GPU first for the speedup, fall back to CPU if the model's
             // quantization (e.g. q8) doesn't have a GPU kernel. Without this
             // fallback, q8 .task files fail with an opaque "internal error".
-            val e = tryInit(modelPath, contextLength, Backend.GPU(), "GPU")
-                ?: tryInit(modelPath, contextLength, Backend.CPU(), "CPU")
+            val e = tryInit(modelPath, contextLength, Backend.GPU(), "GPU")?.also { accelerator = "GPU" }
+                ?: tryInit(modelPath, contextLength, Backend.CPU(), "CPU")?.also { accelerator = "CPU" }
                 ?: throw IllegalStateException("LiteRT-LM: both GPU and CPU init failed")
             engine = e
             maxContextTokens = contextLength.coerceAtLeast(1024)
@@ -100,6 +104,8 @@ class LiteRtLmBackend @Inject constructor(
     }
 
     override fun isLoaded(): Boolean = loaded
+
+    override fun activeAccelerator(): String = if (loaded) accelerator else ""
 
     override fun generate(
         prompt: String,
@@ -223,6 +229,7 @@ class LiteRtLmBackend @Inject constructor(
         conversation = null
         engine = null
         loaded = false
+        accelerator = ""
     }
 
     /** Pulls the last user message out of a prompt the PromptBuilder may have

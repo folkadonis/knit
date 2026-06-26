@@ -1,6 +1,7 @@
 package com.privateai.gallery.ui
 
 import androidx.lifecycle.ViewModel
+import com.privateai.gallery.inference.InferenceBackend
 import com.privateai.gallery.inference.ReliabilityTelemetry
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -17,13 +18,21 @@ import javax.inject.Inject
 @HiltViewModel
 class DebugViewModel @Inject constructor(
     private val telemetry: ReliabilityTelemetry,
+    private val backend: InferenceBackend,
 ) : ViewModel() {
 
     private val _counters = MutableStateFlow(telemetry.snapshot())
     val counters: StateFlow<Map<String, Int>> = _counters.asStateFlow()
 
-    /** Re-reads the live counters. */
-    fun refresh() { _counters.value = telemetry.snapshot() }
+    private val _accelerator = MutableStateFlow(backend.activeAccelerator())
+    /** Accelerator the loaded model runs on (GPU / CPU / …); "" when none. */
+    val accelerator: StateFlow<String> = _accelerator.asStateFlow()
+
+    /** Re-reads the live counters and active accelerator. */
+    fun refresh() {
+        _counters.value = telemetry.snapshot()
+        _accelerator.value = backend.activeAccelerator()
+    }
 
     /** Zeroes all counters (e.g. before a measured test run). */
     fun reset() {

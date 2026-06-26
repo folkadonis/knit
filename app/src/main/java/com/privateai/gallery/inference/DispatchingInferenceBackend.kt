@@ -62,6 +62,8 @@ class DispatchingInferenceBackend @Inject constructor(
         active.resetSession()
     }
 
+    override fun activeAccelerator(): String = active.activeAccelerator()
+
     override suspend fun unload() {
         active.unload()
     }
