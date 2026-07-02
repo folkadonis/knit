@@ -29,6 +29,13 @@ class McpSettingsViewModel @Inject constructor(
     private val _busy = MutableStateFlow(false)
     val busy: StateFlow<Boolean> = _busy.asStateFlow()
 
+    init {
+        // Populate per-server statuses the moment the section opens, so servers
+        // show "Connected · N tools" without the user having to tap Reconnect.
+        // No-op (clears tools) while the global switch is off.
+        if (config.enabled.value) refresh()
+    }
+
     fun setEnabled(on: Boolean) {
         config.setEnabled(on)
         refresh()

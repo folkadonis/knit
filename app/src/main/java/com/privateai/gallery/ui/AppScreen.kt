@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.privateai.gallery.ui.theme.KnitTheme
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
@@ -2065,6 +2066,7 @@ private fun McpSection() {
                             value = catalogKey,
                             onValueChange = { catalogKey = it },
                             singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
                             label = { Text(entry.keyLabel, style = KnitTheme.typography.caption) },
                             modifier = Modifier.fillMaxWidth(),
                         )
@@ -2111,6 +2113,7 @@ private fun McpSection() {
                     value = token,
                     onValueChange = { token = it },
                     singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
                     label = { Text("Bearer token (optional)", style = KnitTheme.typography.caption) },
                     modifier = Modifier.fillMaxWidth(),
                 )
