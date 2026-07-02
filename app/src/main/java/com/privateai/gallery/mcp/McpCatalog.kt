@@ -62,6 +62,23 @@ object McpCatalog {
             helpUrl = "https://app.composio.dev",
         ),
         Entry(
+            id = "composio-gdrive",
+            name = "Google Drive",
+            category = "Gateway",
+            description = "Search, read, and create Google Drive files from agents — served through the " +
+                "Composio gateway (Drive has no public token-based MCP endpoint of its own).",
+            urlTemplate = "https://connect.composio.dev/mcp",
+            auth = Auth.BEARER,
+            needsSlug = false,
+            keyLabel = "Composio API key",
+            helpText = "1. Sign up at composio.dev and create an API key.\n" +
+                "2. In the Composio dashboard, connect the Google Drive app — the Google sign-in/OAuth " +
+                "happens there, not in Knit.\n" +
+                "3. Paste your API key here; Drive tools appear to agents on the next message.\n" +
+                "Same key works for the general Composio entry above — add either, not both.",
+            helpUrl = "https://app.composio.dev",
+        ),
+        Entry(
             id = "smithery",
             name = "Smithery server",
             category = "Registry",
