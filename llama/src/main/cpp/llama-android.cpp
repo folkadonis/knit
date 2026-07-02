@@ -18,6 +18,15 @@ jmethodID la_int_var_inc;
 
 std::string cached_token_chars;
 
+// Prefix cache: the token sequence currently materialized in the KV cache for
+// seq 0 (prompt tokens decoded by completion_init + tokens sampled by
+// completion_loop). The next completion_init only decodes the part of its
+// prompt that differs from this, so multi-turn chat and tool-loop iterations
+// (whose prompts are strict extensions of the previous one) skip re-decoding
+// nearly everything. Single-context design, same dedicated thread — a global
+// mirrors the existing cached_token_chars pattern.
+std::vector<llama_token> kv_tokens;
+
 // Inline replacements for common library utilities
 
 static void local_batch_clear(llama_batch & batch) {
@@ -161,6 +170,9 @@ Java_android_llama_cpp_LLamaAndroid_new_1context(JNIEnv *env, jobject, jlong jmo
         return 0;
     }
 
+    // Fresh context = empty KV cache; the prefix tracker must match.
+    kv_tokens.clear();
+
     return reinterpret_cast<jlong>(context);
 }
 
@@ -168,6 +180,7 @@ extern "C"
 JNIEXPORT void JNICALL
 Java_android_llama_cpp_LLamaAndroid_free_1context(JNIEnv *, jobject, jlong context) {
     llama_free(reinterpret_cast<llama_context *>(context));
+    kv_tokens.clear();
 }
 
 extern "C"
@@ -420,20 +433,33 @@ Java_android_llama_cpp_LLamaAndroid_completion_1init(
     auto n_ctx = llama_n_ctx(context);
     auto n_kv_req = tokens_list.size() + (n_len - tokens_list.size());
 
-    LOGi("n_len = %d, n_ctx = %d, n_kv_req = %zu", n_len, n_ctx, n_kv_req);
-
     if (n_kv_req > n_ctx) {
         LOGe("error: n_kv_req > n_ctx, the required KV cache size is not big enough");
     }
 
-    for (auto id : tokens_list) {
-        LOGi("%s", local_token_to_piece(context, id).c_str());
+    // Prefix cache: reuse the longest common prefix between what's already in
+    // the KV cache and the new prompt; decode only the differing suffix. At
+    // least one token must be decoded so llama_decode produces fresh logits.
+    size_t n_keep = 0;
+    const size_t max_keep = tokens_list.empty() ? 0 : tokens_list.size() - 1;
+    while (n_keep < max_keep && n_keep < kv_tokens.size() && kv_tokens[n_keep] == tokens_list[n_keep]) {
+        n_keep++;
     }
+    auto * mem = llama_get_memory(context);
+    if (n_keep == 0) {
+        llama_memory_clear(mem, false);
+    } else if (!llama_memory_seq_rm(mem, 0, (llama_pos) n_keep, -1)) {
+        // Partial removal unsupported for this memory type → full re-decode.
+        llama_memory_clear(mem, false);
+        n_keep = 0;
+    }
+    LOGi("prompt: %zu tokens, reused %zu from KV cache, decoding %zu (n_len=%d, n_ctx=%u)",
+         tokens_list.size(), n_keep, tokens_list.size() - n_keep, n_len, n_ctx);
 
     local_batch_clear(*batch);
 
-    // evaluate the initial prompt
-    for (size_t i = 0; i < tokens_list.size(); i++) {
+    // evaluate the new part of the prompt
+    for (size_t i = n_keep; i < tokens_list.size(); i++) {
         local_batch_add(*batch, tokens_list[i], (llama_pos) i, { 0 }, false);
     }
 
@@ -444,9 +470,13 @@ Java_android_llama_cpp_LLamaAndroid_completion_1init(
         LOGe("llama_decode() failed");
     }
 
+    kv_tokens = tokens_list;
+
     env->ReleaseStringUTFChars(jtext, text);
 
-    return batch->n_tokens;
+    // n_cur must be the FULL prompt length (absolute position), not just the
+    // number of freshly decoded tokens.
+    return (jint) tokens_list.size();
 }
 
 extern "C"
@@ -493,6 +523,9 @@ Java_android_llama_cpp_LLamaAndroid_completion_1loop(
 
     local_batch_clear(*batch);
     local_batch_add(*batch, new_token_id, n_cur, { 0 }, true);
+    // Keep the prefix tracker in sync with the KV cache: this token is decoded
+    // at position n_cur, extending the cached sequence.
+    kv_tokens.push_back(new_token_id);
 
     env->CallVoidMethod(intvar_ncur, la_int_var_inc);
 
@@ -508,4 +541,5 @@ JNIEXPORT void JNICALL
 Java_android_llama_cpp_LLamaAndroid_kv_1cache_1clear(JNIEnv *, jobject, jlong context) {
     auto ctx = reinterpret_cast<llama_context *>(context);
     llama_memory_clear(llama_get_memory(ctx), false);
+    kv_tokens.clear();
 }

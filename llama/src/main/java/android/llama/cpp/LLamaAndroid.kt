@@ -149,7 +149,11 @@ class LLamaAndroid {
                         if (str == null) break
                         emit(str)
                     }
-                    kv_cache_clear(state.context)
+                    // Deliberately NOT clearing the KV cache here: it holds this
+                    // turn's prompt+reply, and the next completion_init reuses the
+                    // common prefix — multi-turn chat and tool-loop iterations
+                    // only decode their new suffix instead of the whole prompt.
+                    // clearKv() wipes it when a chat session actually changes.
                 } finally {
                     free_sampler(sampler)
                 }
@@ -157,6 +161,20 @@ class LLamaAndroid {
             else -> {}
         }
     }.flowOn(runLoop)
+
+    /**
+     * Clears the KV cache (and the native prefix tracker) so the next
+     * completion starts from an empty context. Call when the chat session
+     * changes; within a session the cache is kept for prefix reuse.
+     */
+    suspend fun clearKv() {
+        withContext(runLoop) {
+            when (val state = threadLocalState.get()) {
+                is State.Loaded -> kv_cache_clear(state.context)
+                else -> {}
+            }
+        }
+    }
 
     /**
      * Unloads the model and frees resources.

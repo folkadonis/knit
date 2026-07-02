@@ -29,10 +29,9 @@ interface InferenceBackend {
      * Discards any per-conversation state the backend holds (KV cache /
      * Conversation object) so the next [generate] starts with ZERO carried-over
      * context. Called when the active chat session changes — switching agents or
-     * starting a new chat. Stateless backends (llama.cpp re-decodes the whole
-     * prompt every call and clears its KV cache) can ignore this; the LiteRT-LM
-     * backend uses it to drop its Conversation so a new chat never inherits the
-     * previous one's history.
+     * starting a new chat. LiteRT-LM drops its Conversation; llama.cpp clears
+     * the KV cache it keeps across turns for prefix reuse (within a session,
+     * only the changed prompt suffix is re-decoded).
      */
     suspend fun resetSession() {}
 

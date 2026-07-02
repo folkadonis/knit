@@ -37,6 +37,13 @@ class LlamaCppBackend @Inject constructor() : InferenceBackend {
 
     override fun activeAccelerator(): String = if (loaded) "CPU (llama.cpp)" else ""
 
+    override suspend fun resetSession() {
+        // The engine keeps its KV cache across turns for prefix reuse (only the
+        // changed prompt suffix is re-decoded). On a session switch, wipe it so
+        // a new chat starts from a clean context — mirrors LiteRT's behaviour.
+        if (loaded) engine.clearKv()
+    }
+
     override fun generate(prompt: String, params: GenerationParams, stopMarkers: List<String>): Flow<String> {
         val acc = StringBuilder()
         var emitted = 0
