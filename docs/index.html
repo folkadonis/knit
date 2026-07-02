@@ -557,7 +557,7 @@
   <div class="hero-badges">
     <span class="badge badge-primary">🔒 100% on-device</span>
     <span class="badge badge-accent">⚡ GPU-accelerated</span>
-    <span class="badge">📦 16 bundled models</span>
+    <span class="badge">📦 30 bundled models</span>
     <span class="badge">🛠️ ~50 agent tools</span>
     <span class="badge">🔌 opt-in MCP connections</span>
     <span class="badge">🎧 offline voice (STT + TTS)</span>
@@ -583,7 +583,7 @@
     <div>
       <h3>What it does</h3>
       <ul>
-        <li><strong>Runs 16 bundled models</strong> across two backends (GGUF on llama.cpp, .task on LiteRT-LM) — plus sideload your own <code>.gguf</code></li>
+        <li><strong>Runs 30 bundled models</strong> across two backends (GGUF on llama.cpp, .task/.litertlm on LiteRT-LM) — plus sideload your own <code>.gguf</code></li>
         <li><strong>Hosts agents</strong> with system prompts, optional knowledge files, and tool calling</li>
         <li><strong>Reads your Gmail</strong> via OAuth — labels priorities, drafts replies, asks before sending</li>
         <li><strong>Talks &amp; listens offline</strong> — Whisper speech-to-text, VITS text-to-speech, and a hands-free voice-assistant loop, all on-device</li>
@@ -703,11 +703,11 @@
 <!-- ─────────────────────── MODELS ─────────────────────── -->
 <section id="models" class="page">
   <span class="section-eyebrow">Models</span>
-  <h2>25 models. Two backends. One picker.</h2>
+  <h2>30 models. Two backends. One picker.</h2>
   <p class="section-intro">
-    LiteRT-LM (.task files) targets the GPU on Mali / Adreno phones with CPU fallback via TFLite XNNPACK.
-    llama.cpp (.gguf Q4_K_M files) runs on CPU with KleidiAI matmul kernels. The dispatcher picks based on
-    the model's <code>format</code> field — you just pick the model.
+    LiteRT-LM (.task / .litertlm files) targets the GPU on Mali / Adreno phones with CPU fallback via
+    TFLite XNNPACK. llama.cpp (.gguf Q4_K_M files) runs on CPU with KleidiAI matmul kernels. The
+    dispatcher picks based on the model's <code>format</code> field — you just pick the model.
   </p>
 
   <h3>LiteRT-LM (Google AI Edge)</h3>
@@ -716,10 +716,15 @@
       <thead><tr><th>Model</th><th>Size</th><th>Context</th><th>Best for</th></tr></thead>
       <tbody>
         <tr><td><strong>SmolLM 135M Instruct</strong></td><td>159 MB</td><td>1.3K</td><td>Instant chat, tiny footprint</td></tr>
+        <tr><td><strong>SmolLM2 360M Instruct</strong> <span class="pill pill-info">new</span></td><td>374 MB</td><td>2K</td><td>Tiny but noticeably smarter than 135M</td></tr>
+        <tr><td><strong>Qwen3 0.6B (INT4)</strong> <span class="pill pill-info">new</span></td><td>498 MB</td><td>4K</td><td>Fast INT4 — snappier than the old Q8 small models</td></tr>
         <tr><td><strong>Qwen2.5 0.5B Instruct</strong></td><td>521 MB</td><td>1.3K</td><td>Lightweight reasoning</td></tr>
         <tr><td><strong>TinyLlama 1.1B Chat</strong></td><td>1.1 GB</td><td>1.3K</td><td>Classic small chatbot</td></tr>
-        <tr><td><strong>Qwen2.5 1.5B Instruct</strong> <span class="pill pill-peach">recommended</span></td><td>1.5 GB</td><td>1.3K / 4K</td><td>Balanced default</td></tr>
+        <tr><td><strong>Qwen2.5 1.5B Instruct</strong></td><td>1.5 GB</td><td>1.3K / 4K</td><td>Balanced default</td></tr>
         <tr><td><strong>DeepSeek-R1 Distill Qwen 1.5B</strong></td><td>1.78 GB</td><td>1.3K / 4K</td><td>Step-by-step reasoning</td></tr>
+        <tr><td><strong>Qwen3 1.7B</strong> <span class="pill pill-peach">recommended</span></td><td>2.06 GB</td><td>4K</td><td>Current size/quality sweet spot</td></tr>
+        <tr><td><strong>Gemma 4 E2B IT</strong> <span class="pill pill-plum">flagship</span></td><td>2.6 GB</td><td>4K</td><td>Google's current flagship edge model (8 GB RAM)</td></tr>
+        <tr><td><strong>Qwen3 4B Instruct 2507 (INT4)</strong> <span class="pill pill-info">new</span></td><td>2.66 GB</td><td>4K</td><td>Strongest Qwen3 that fits a phone (8 GB RAM)</td></tr>
         <tr><td><strong>Phi-4 Mini Instruct</strong> <span class="pill pill-plum">strong tools</span></td><td>3.77 GB</td><td>1.3K / 4K</td><td>Strongest small Phi, best at tool calls</td></tr>
       </tbody>
     </table>
@@ -1013,7 +1018,7 @@
       <h3>Shipping today</h3>
       <ul>
         <li>Two inference backends (llama.cpp + LiteRT-LM) with automatic dispatch</li>
-        <li>16 bundled models + your-own-<code>.gguf</code> sideload</li>
+        <li>30 bundled models + your-own-<code>.gguf</code> sideload</li>
         <li>3 default + 11 starter + unlimited custom agents</li>
         <li>Gmail Email Triage with user-supplied OAuth</li>
         <li>Daily Briefing agent (calendar + Gmail + weather + news)</li>
