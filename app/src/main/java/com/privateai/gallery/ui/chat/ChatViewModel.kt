@@ -391,9 +391,17 @@ class ChatViewModel @Inject constructor(
             _uiState.update { it.copy(messages = history.toList()) }
         }
 
+        // Throttle live UI pushes: a state emission per TOKEN means a full
+        // message-list copy + recomposition + artifact-regex + markdown re-parse
+        // of the growing bubble for every token — visible jank and CPU stolen
+        // from the decoder. ~80ms batches (≈12 fps) look identical on screen;
+        // the finally block below always flushes the complete text.
+        var lastPushMs = 0L
         val updateLive: (String) -> Unit = { partial ->
             history[assistantIndex] = ChatMessage("assistant", partial)
-            if (current == key) {
+            val now = System.nanoTime() / 1_000_000
+            if (current == key && (now - lastPushMs >= LIVE_UPDATE_INTERVAL_MS || partial.isEmpty())) {
+                lastPushMs = now
                 _uiState.update { it.copy(messages = history.toList()) }
             }
         }
@@ -519,6 +527,9 @@ class ChatViewModel @Inject constructor(
 
     private companion object {
         const val MAX_HISTORY_TURNS = 6
+        /** Min ms between streamed-text UI pushes (≈12 fps — smooth to the eye,
+         *  ~10-20× fewer recompositions than per-token). */
+        const val LIVE_UPDATE_INTERVAL_MS = 80L
         const val MAX_TITLE_CHARS = 40
     }
 }

@@ -292,10 +292,14 @@ private fun MessageBubble(
             else -> msg.content
         }
         val textStyle = KnitTheme.typography.body.copy(color = textColor)
-        val hasArtifacts = !isUser && !showLoopLoader && ArtifactParser.hasArtifacts(display)
-        val segments = remember(hasArtifacts, display) {
-            if (hasArtifacts) ArtifactParser.parse(display) else null
+        // Cache on display text: the artifact regexes only re-run when the text
+        // actually changes, not on every recomposition of the bubble.
+        val segments = remember(isUser, showLoopLoader, display) {
+            if (!isUser && !showLoopLoader && ArtifactParser.hasArtifacts(display)) {
+                ArtifactParser.parse(display)
+            } else null
         }
+        val hasArtifacts = segments != null
 
         if (hasArtifacts && segments != null) {
             Column(
