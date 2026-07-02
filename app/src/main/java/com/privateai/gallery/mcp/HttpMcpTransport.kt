@@ -55,12 +55,8 @@ class HttpMcpTransport(
                 put("method", JsonPrimitive(method))
                 if (params != null) put("params", params)
             }
-            val raw = post(body.toString())
-            val envelope = when {
-                raw.isSse -> extractSseResponse(raw.body, id)
-                    ?: throw IllegalStateException("MCP: no SSE event matched request id $id")
-                else -> json.decodeFromString(JsonObject.serializer(), raw.body)
-            }
+            val envelope = post(body.toString(), id)
+                ?: throw IllegalStateException("MCP: no response matched request id $id")
             unwrapEnvelope(envelope)
         }
 
@@ -72,13 +68,19 @@ class HttpMcpTransport(
                 if (params != null) put("params", params)
             }
             // Notifications expect no response; servers typically return 202.
-            runCatching { post(body.toString()) }
+            runCatching { post(body.toString(), null) }
         }
     }
 
-    private data class RawResponse(val body: String, val isSse: Boolean)
-
-    private fun post(payload: String): RawResponse {
+    /**
+     * POSTs the JSON-RPC payload and returns the response envelope with [id],
+     * or null when no matching response arrives. For SSE replies the stream is
+     * read INCREMENTALLY and we return as soon as the matching event arrives —
+     * real servers often hold the stream open after responding, so a
+     * read-to-end here would block until the read timeout and fail calls the
+     * server already answered. Null [id] (notifications) skips body parsing.
+     */
+    private fun post(payload: String, id: Int?): JsonObject? {
         val conn = (URL(baseUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 15_000
@@ -97,9 +99,12 @@ class HttpMcpTransport(
                 throw IllegalStateException("MCP server returned HTTP $code${if (err.isNotBlank()) ": ${err.take(200)}" else ""}")
             }
             conn.getHeaderField("Mcp-Session-Id")?.takeIf { it.isNotBlank() }?.let { sessionId = it }
+            if (id == null) return null // notification: response body is irrelevant
             val contentType = conn.contentType.orEmpty()
-            val body = conn.inputStream.bufferedReader().use { it.readText() }
-            return RawResponse(body, contentType.startsWith("text/event-stream"))
+            return conn.inputStream.bufferedReader().use { reader ->
+                if (contentType.startsWith("text/event-stream")) readSseResponse(reader, id)
+                else json.decodeFromString(JsonObject.serializer(), reader.readText())
+            }
         } finally {
             conn.disconnect()
         }
@@ -123,24 +128,35 @@ class HttpMcpTransport(
         }
 
         /**
-         * Extracts the JSON-RPC response with [id] from an SSE stream body.
-         * Events are blank-line separated; multi-line `data:` fields are joined
-         * with newlines per the SSE spec. Non-JSON / non-matching events are
-         * skipped. Returns null when no event carries the id.
+         * Reads SSE events line-by-line and returns the JSON-RPC response with
+         * [id] AS SOON as it arrives (without waiting for the server to close
+         * the stream). Events are blank-line separated; multi-line `data:`
+         * fields join with newlines per the SSE spec. Non-JSON / non-matching
+         * events are skipped. Null when the stream ends with no match.
          */
-        fun extractSseResponse(stream: String, id: Int): JsonObject? {
-            val events = stream.replace("\r\n", "\n").split("\n\n")
-            for (event in events) {
-                val data = event.lineSequence()
-                    .filter { it.startsWith("data:") }
-                    .joinToString("\n") { it.removePrefix("data:").trim() }
-                if (data.isBlank()) continue
+        fun readSseResponse(reader: java.io.BufferedReader, id: Int): JsonObject? {
+            val dataLines = mutableListOf<String>()
+            fun flush(): JsonObject? {
+                if (dataLines.isEmpty()) return null
+                val data = dataLines.joinToString("\n")
+                dataLines.clear()
                 val obj = runCatching { json.decodeFromString(JsonObject.serializer(), data) }
-                    .getOrNull() ?: continue
-                val eventId = (obj["id"] as? JsonPrimitive)?.intOrNull ?: continue
-                if (eventId == id) return obj
+                    .getOrNull() ?: return null
+                val eventId = (obj["id"] as? JsonPrimitive)?.intOrNull ?: return null
+                return if (eventId == id) obj else null
             }
-            return null
+            while (true) {
+                val line = reader.readLine() ?: return flush()
+                when {
+                    line.isBlank() -> flush()?.let { return it }
+                    line.startsWith("data:") -> dataLines += line.removePrefix("data:").trim()
+                    // id:/event:/retry:/comments — ignored
+                }
+            }
         }
+
+        /** String-input convenience over [readSseResponse] (used by tests). */
+        fun extractSseResponse(stream: String, id: Int): JsonObject? =
+            readSseResponse(stream.replace("\r\n", "\n").reader().buffered(), id)
     }
 }
