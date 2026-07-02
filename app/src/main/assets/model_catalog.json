@@ -386,7 +386,7 @@
       "file_size_bytes": 2588147712,
       "context_length": 4096,
       "checksum_sha256": "",
-      "min_ram_gb": 8.0,
+      "min_ram_gb": 12.0,
       "license": "Apache-2.0",
       "format": "litertlm"
     },
