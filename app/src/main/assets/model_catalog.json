@@ -333,6 +333,76 @@
       "checksum_sha256": "",
       "min_ram_gb": 8.0,
       "license": "Apache-2.0"
+    },
+    {
+      "model_id": "smollm2-360m-instruct-litertlm",
+      "display_name": "SmolLM2 360M Instruct (LiteRT)",
+      "family": "smollm",
+      "parameters_b": 0.36,
+      "quantization": "Q8",
+      "download_url": "https://huggingface.co/litert-community/SmolLM2-360M-Instruct/resolve/main/SmolLM2_360M_instruct.litertlm",
+      "file_size_bytes": 373719040,
+      "context_length": 2048,
+      "checksum_sha256": "",
+      "min_ram_gb": 2.0,
+      "license": "Apache-2.0",
+      "format": "litertlm"
+    },
+    {
+      "model_id": "qwen3-0.6b-litertlm-int4",
+      "display_name": "Qwen3 0.6B (LiteRT INT4)",
+      "family": "qwen",
+      "parameters_b": 0.6,
+      "quantization": "INT4",
+      "download_url": "https://huggingface.co/litert-community/Qwen3-0.6B/resolve/main/qwen3_0_6b_mixed_int4.litertlm",
+      "file_size_bytes": 497664000,
+      "context_length": 4096,
+      "checksum_sha256": "",
+      "min_ram_gb": 3.0,
+      "license": "Apache-2.0",
+      "format": "litertlm"
+    },
+    {
+      "model_id": "qwen3-1.7b-litertlm",
+      "display_name": "Qwen3 1.7B (LiteRT)",
+      "family": "qwen",
+      "parameters_b": 1.7,
+      "quantization": "Q8",
+      "download_url": "https://huggingface.co/litert-community/Qwen3-1.7B/resolve/main/Qwen3_1.7B.litertlm",
+      "file_size_bytes": 2056729520,
+      "context_length": 4096,
+      "checksum_sha256": "",
+      "min_ram_gb": 6.0,
+      "license": "Apache-2.0",
+      "format": "litertlm"
+    },
+    {
+      "model_id": "gemma-4-e2b-it-litertlm",
+      "display_name": "Gemma 4 E2B IT (LiteRT)",
+      "family": "gemma",
+      "parameters_b": 2.0,
+      "quantization": "Mixed",
+      "download_url": "https://huggingface.co/litert-community/gemma-4-E2B-it-litert-lm/resolve/main/gemma-4-E2B-it.litertlm",
+      "file_size_bytes": 2588147712,
+      "context_length": 4096,
+      "checksum_sha256": "",
+      "min_ram_gb": 8.0,
+      "license": "Apache-2.0",
+      "format": "litertlm"
+    },
+    {
+      "model_id": "qwen3-4b-instruct-2507-litertlm-int4",
+      "display_name": "Qwen3 4B Instruct 2507 (LiteRT INT4)",
+      "family": "qwen",
+      "parameters_b": 4.0,
+      "quantization": "INT4",
+      "download_url": "https://huggingface.co/litert-community/Qwen3-4B-Instruct-2507/resolve/main/qwen3_4b_instruct_2507_mixed_int4.litertlm",
+      "file_size_bytes": 2659057664,
+      "context_length": 4096,
+      "checksum_sha256": "",
+      "min_ram_gb": 8.0,
+      "license": "Apache-2.0",
+      "format": "litertlm"
     }
   ]
 }
