@@ -403,6 +403,62 @@
       "min_ram_gb": 8.0,
       "license": "Apache-2.0",
       "format": "litertlm"
+    },
+    {
+      "model_id": "lfm2.5-1.2b-instruct-q4_k_m",
+      "display_name": "LFM2.5 1.2B Instruct (LiquidAI)",
+      "family": "qwen",
+      "parameters_b": 1.2,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/unsloth/LFM2.5-1.2B-Instruct-GGUF/resolve/main/LFM2.5-1.2B-Instruct-Q4_K_M.gguf",
+      "file_size_bytes": 730895584,
+      "context_length": 32768,
+      "checksum_sha256": "",
+      "min_ram_gb": 3.0,
+      "license": "Apache-2.0",
+      "format": "gguf"
+    },
+    {
+      "model_id": "ministral-3-3b-instruct-2512-q4_k_m",
+      "display_name": "Ministral 3B Instruct 2512",
+      "family": "mistral",
+      "parameters_b": 3.0,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/unsloth/Ministral-3-3B-Instruct-2512-GGUF/resolve/main/Ministral-3-3B-Instruct-2512-Q4_K_M.gguf",
+      "file_size_bytes": 2146497824,
+      "context_length": 32768,
+      "checksum_sha256": "",
+      "min_ram_gb": 6.0,
+      "license": "Apache-2.0",
+      "format": "gguf"
+    },
+    {
+      "model_id": "qwen2.5-coder-1.5b-instruct-q4_k_m",
+      "display_name": "Qwen2.5 Coder 1.5B Instruct",
+      "family": "qwen",
+      "parameters_b": 1.5,
+      "quantization": "Q4_K_M",
+      "download_url": "https://huggingface.co/unsloth/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-1.5B-Instruct-Q4_K_M.gguf",
+      "file_size_bytes": 986048032,
+      "context_length": 32768,
+      "checksum_sha256": "",
+      "min_ram_gb": 4.0,
+      "license": "Apache-2.0",
+      "format": "gguf"
+    },
+    {
+      "model_id": "olmo-2-1b-instruct-litertlm",
+      "display_name": "OLMo 2 1B Instruct (LiteRT)",
+      "family": "qwen",
+      "parameters_b": 1.0,
+      "quantization": "Q4",
+      "download_url": "https://huggingface.co/litert-community/OLMo-2-1B-Instruct/resolve/main/OLMo-2-1B-Instruct_q4_block32_ekv4096.litertlm",
+      "file_size_bytes": 931241056,
+      "context_length": 4096,
+      "checksum_sha256": "",
+      "min_ram_gb": 3.0,
+      "license": "Apache-2.0",
+      "format": "litertlm"
     }
   ]
 }
