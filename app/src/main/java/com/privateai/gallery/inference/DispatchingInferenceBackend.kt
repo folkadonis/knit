@@ -16,6 +16,7 @@ import javax.inject.Singleton
 class DispatchingInferenceBackend @Inject constructor(
     private val llamaCpp: LlamaCppBackend,
     private val liteRtLm: LiteRtLmBackend,
+    private val remote: RemoteInferenceBackend,
 ) : InferenceBackend {
 
     @Volatile private var active: InferenceBackend = llamaCpp
@@ -42,6 +43,7 @@ class DispatchingInferenceBackend @Inject constructor(
     override suspend fun load(modelPath: String, contextLength: Int) {
         val target: InferenceBackend = when (pendingFormat) {
             "task", "litertlm" -> liteRtLm
+            "remote" -> remote
             else -> llamaCpp
         }
         // Release the previous engine's native memory before allocating the new one.

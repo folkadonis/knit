@@ -1320,14 +1320,20 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
             }
         }
         // Group the catalog by the engine each model runs on, so it's clear
-        // which are GPU (LiteRT-LM) vs CPU (llama.cpp/GGUF). Downloaded models
-        // sort to the top within each group. Order preserved otherwise.
-        val byBackend = state.models.groupBy { it.format.lowercase() in setOf("task", "litertlm") }
+        // where each runs: remote (laptop) vs GPU (LiteRT-LM) vs CPU (llama.cpp).
+        // Downloaded models sort to the top within each group.
+        fun backendOf(spec: com.privateai.gallery.model.ModelSpec): String = when {
+            spec.format == "remote" -> "remote"
+            spec.format.lowercase() in setOf("task", "litertlm") -> "litert"
+            else -> "gguf"
+        }
+        val byBackend = state.models.groupBy { backendOf(it) }
         listOf(
-            true to "LiteRT-LM · GPU",
-            false to "llama.cpp · GGUF (CPU)",
-        ).forEach { (isLiteRt, label) ->
-            val group = byBackend[isLiteRt].orEmpty()
+            "remote" to "Remote · your laptop",
+            "litert" to "LiteRT-LM · GPU",
+            "gguf" to "llama.cpp · GGUF (CPU)",
+        ).forEach { (key, label) ->
+            val group = byBackend[key].orEmpty()
                 .sortedByDescending { it.modelId in state.downloadedIds }
             if (group.isNotEmpty()) {
                 Text(
@@ -1437,14 +1443,17 @@ private fun ModelCard(
     onRequestRemove: () -> Unit,
 ) {
     val isSideloaded = spec.modelId.startsWith("sideloaded-")
-    val canRemove = isDownloaded || isSideloaded
+    val isRemote = spec.format == "remote"
+    // Remote is managed in Settings, not removed as a file here.
+    val canRemove = (isDownloaded || isSideloaded) && !isRemote
     val sizeMb = spec.fileSizeBytes / 1_000_000
-    val subtitle = if (isSideloaded) {
-        "Sideloaded · $sizeMb MB · ${spec.family}"
-    } else {
-        "${spec.parametersB}B · $sizeMb MB · ${spec.license}"
+    val subtitle = when {
+        isRemote -> "Remote · ${spec.family} · runs on your laptop"
+        isSideloaded -> "Sideloaded · $sizeMb MB · ${spec.family}"
+        else -> "${spec.parametersB}B · $sizeMb MB · ${spec.license}"
     }
     val statusLabel = when {
+        isRemote -> "Laptop"
         isSideloaded -> "Ready"
         isDownloaded -> "Downloaded"
         else -> "Download"
@@ -1667,6 +1676,8 @@ private fun SettingsScreen(
         }
 
         GenerationSection()
+
+        RemoteModelSection()
 
         CloudToolsSection()
 
@@ -2168,6 +2179,119 @@ private fun McpSection() {
                 onClick = { vm.refresh() },
                 enabled = !busy && servers.any { it.enabled },
                 label = if (busy) "Connecting…" else "Reconnect all",
+            )
+        }
+    }
+}
+
+/** Remote model — connect to a bigger model running on the user's laptop
+ *  (Ollama on the LAN). Opt-in, off by default; prompts leave the phone. */
+@Composable
+private fun RemoteModelSection() {
+    val vm: RemoteModelViewModel = hiltViewModel()
+    val s by vm.settings.collectAsState()
+    val testing by vm.testing.collectAsState()
+    val testResult by vm.testResult.collectAsState()
+    var url by remember(s.baseUrl) { mutableStateOf(s.baseUrl) }
+    var model by remember(s.model) { mutableStateOf(s.model) }
+    var family by remember(s.family) { mutableStateOf(s.family) }
+    var apiKey by remember(s.apiKey) { mutableStateOf(s.apiKey) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+
+    SettingsSection("Remote model (laptop)") {
+        Text(
+            "Run a bigger model on your laptop with Ollama and use it from the phone over the same Wi-Fi. " +
+                "⚠ Prompts leave the phone to your laptop. Off by default; on-device models stay the default.",
+            style = KnitTheme.typography.caption,
+            color = KnitTheme.colors.smoke,
+        )
+
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Enable remote model", style = KnitTheme.typography.body, color = KnitTheme.colors.ink)
+                Text(
+                    if (s.enabled) "Shows up in the model picker under 'Remote'" else "Off = fully on-device",
+                    style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.smoke,
+                )
+            }
+            Switch(checked = s.enabled, onCheckedChange = { vm.setEnabled(it) })
+        }
+
+        if (s.enabled) {
+            OutlinedTextField(
+                value = url,
+                onValueChange = { url = it },
+                singleLine = true,
+                label = { Text("Ollama URL (http://<laptop-ip>:11434)", style = KnitTheme.typography.caption) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            OutlinedTextField(
+                value = model,
+                onValueChange = { model = it },
+                singleLine = true,
+                label = { Text("Model name (e.g. qwen3:1.7b, llama3.2)", style = KnitTheme.typography.caption) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Text("Prompt format (match your model)", style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                vm.families.forEach { fam ->
+                    val selected = family == fam
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(KnitTheme.radius.sm))
+                            .background(if (selected) KnitTheme.colors.plum50 else KnitTheme.colors.surfaceWhite)
+                            .border(
+                                0.5.dp,
+                                if (selected) KnitTheme.colors.plum900 else KnitTheme.colors.borderDefault,
+                                RoundedCornerShape(KnitTheme.radius.sm),
+                            )
+                            .clickable { family = fam }
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    ) {
+                        Text(
+                            fam,
+                            style = KnitTheme.typography.caption,
+                            color = if (selected) KnitTheme.colors.plum900 else KnitTheme.colors.smoke,
+                        )
+                    }
+                }
+            }
+            OutlinedTextField(
+                value = apiKey,
+                onValueChange = { apiKey = it },
+                singleLine = true,
+                visualTransformation = PasswordVisualTransformation(),
+                label = { Text("API key (optional)", style = KnitTheme.typography.caption) },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                KnitOutlinedButton(
+                    onClick = { saveError = vm.save(url, model, family, apiKey) },
+                    enabled = url.isNotBlank() && model.isNotBlank(),
+                    label = "Save",
+                )
+                KnitOutlinedButton(
+                    onClick = { vm.test() },
+                    enabled = !testing && s.configured,
+                    label = if (testing) "Testing…" else "Test connection",
+                )
+            }
+            saveError?.let {
+                Text(it, style = KnitTheme.typography.caption, color = MaterialTheme.colorScheme.error)
+            }
+            testResult?.let {
+                Text(
+                    if (it == "OK") "✓ Reachable — pick it in the model picker under 'Remote'." else "⚠ $it",
+                    style = KnitTheme.typography.caption,
+                    color = if (it == "OK") KnitTheme.colors.plum900 else MaterialTheme.colorScheme.error,
+                )
+            }
+            Text(
+                "Setup: on your laptop run `ollama serve`, then `ollama pull <model>`. Find your laptop's " +
+                    "IP (ipconfig / ifconfig) and use http://<that-ip>:11434. Phone and laptop must share Wi-Fi.",
+                style = KnitTheme.typography.caption,
+                color = KnitTheme.colors.smoke,
             )
         }
     }

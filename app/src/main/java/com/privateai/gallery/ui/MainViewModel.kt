@@ -83,6 +83,7 @@ class MainViewModel @Inject constructor(
     private val customAgentStore: CustomAgentStore,
     private val knowledge: KnowledgeAugmenter,
     private val mcpSession: com.privateai.gallery.mcp.McpSessionManager,
+    private val remoteConfig: com.privateai.gallery.inference.RemoteBackendConfig,
 ) : ViewModel() {
 
     /** Set of agent IDs the user has starred. UI sorts these to the top. */
@@ -113,9 +114,33 @@ class MainViewModel @Inject constructor(
     private val catalogModels: List<ModelSpec> =
         ModelCatalog.loadFromAssets(context).filter { !it.downloadUrl.contains("REPLACE") }
 
-    /** Catalog + currently sideloaded models, recomputed on demand so the
-     *  picker reflects sideload adds/removes immediately. */
-    private fun availableModels(): List<ModelSpec> = catalogModels + sideloaded.models.value
+    /** Catalog + currently sideloaded models + the remote (laptop) model when
+     *  it's enabled and configured. Recomputed on demand so the picker reflects
+     *  sideload adds/removes and Settings changes immediately. */
+    private fun availableModels(): List<ModelSpec> =
+        catalogModels + sideloaded.models.value + listOfNotNull(remoteModelSpec())
+
+    /** Synthetic ModelSpec for the laptop-hosted model — format "remote" routes
+     *  the dispatcher to RemoteInferenceBackend. Null unless the user turned it
+     *  on in Settings and filled in a server + model. */
+    private fun remoteModelSpec(): ModelSpec? {
+        val s = remoteConfig.current
+        if (!s.enabled || !s.configured) return null
+        return ModelSpec(
+            modelId = REMOTE_MODEL_ID,
+            displayName = "${s.model} · laptop",
+            family = s.family,
+            parametersB = 0.0,
+            quantization = "remote",
+            downloadUrl = "",
+            fileSizeBytes = 0L,
+            contextLength = com.privateai.gallery.inference.RemoteInferenceBackend.REMOTE_CONTEXT_TOKENS,
+            checksumSha256 = "",
+            minRamGb = 0.0,
+            license = "",
+            format = "remote",
+        )
+    }
 
     /** Look up an agent by id, for the Chats list which only has agent ids. */
     fun agentById(id: String): AgentSpec? = customAgentStore.agents.value.firstOrNull { it.agentId == id }
@@ -152,6 +177,8 @@ class MainViewModel @Inject constructor(
      *  For catalog models with unknown size (fileSizeBytes==0) we only check existence. */
     private fun downloadedIds(): Set<String> =
         availableModels().filter { spec ->
+            // Remote model has no local file — it's always "ready" when shown.
+            if (spec.format == "remote") return@filter true
             val f = fileFor(spec)
             if (spec.hfRepo.isNotEmpty()) f.isDirectory && File(f, ".complete").exists()
             else f.exists() && if (spec.fileSizeBytes > 0L) f.length() == spec.fileSizeBytes else f.length() > 0L
@@ -218,6 +245,12 @@ class MainViewModel @Inject constructor(
     fun selectModel(spec: ModelSpec) {
         modelSpec = spec
         persistModelId(spec.modelId)
+        // Remote model: nothing to download — it lives on the laptop. Load
+        // straight away (connection errors surface at load/generate).
+        if (spec.format == "remote") {
+            viewModelScope.launch { loadModel() }
+            return
+        }
         val file = fileFor(spec)
         val ready = if (spec.hfRepo.isNotEmpty()) file.isDirectory && File(file, ".complete").exists()
                     else file.exists() && if (spec.fileSizeBytes > 0L) file.length() == spec.fileSizeBytes else file.length() > 0L
@@ -832,6 +865,7 @@ class MainViewModel @Inject constructor(
         const val KEY_WIFI_ONLY = "wifi_only_downloads"
         const val KEY_SELECTED_AGENT = "selected_agent_id"
         const val KEY_ONBOARDING_DONE = "onboarding_done"
+        const val REMOTE_MODEL_ID = "remote-ollama"
     }
 }
 
