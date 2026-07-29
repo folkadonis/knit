@@ -707,7 +707,9 @@
   <p class="section-intro">
     LiteRT-LM (.task / .litertlm files) targets the GPU on Mali / Adreno phones with CPU fallback via
     TFLite XNNPACK. llama.cpp (.gguf Q4_K_M files) runs on CPU with KleidiAI matmul kernels. The
-    dispatcher picks based on the model's <code>format</code> field — you just pick the model.
+    dispatcher picks based on the model's <code>format</code> field — you just pick the model. The
+    in-app picker groups the catalog by engine (GPU vs CPU), exactly like the two tables below, with
+    models you've already downloaded floated to the top.
   </p>
 
   <h3>LiteRT-LM (Google AI Edge)</h3>
