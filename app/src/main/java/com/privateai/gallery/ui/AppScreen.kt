@@ -55,6 +55,7 @@ import androidx.compose.runtime.setValue
 import com.privateai.gallery.ui.theme.KnitTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
@@ -1318,13 +1319,32 @@ private fun ChoosingModelScreen(state: AppState.ChoosingModel, viewModel: MainVi
                 )
             }
         }
-        state.models.forEach { spec ->
-            ModelCard(
-                spec = spec,
-                isDownloaded = spec.modelId in state.downloadedIds,
-                onSelect = { viewModel.selectModel(spec) },
-                onRequestRemove = { pendingRemoval = spec },
-            )
+        // Group the catalog by the engine each model runs on, so it's clear
+        // which are GPU (LiteRT-LM) vs CPU (llama.cpp/GGUF). Downloaded models
+        // sort to the top within each group. Order preserved otherwise.
+        val byBackend = state.models.groupBy { it.format.lowercase() in setOf("task", "litertlm") }
+        listOf(
+            true to "LiteRT-LM · GPU",
+            false to "llama.cpp · GGUF (CPU)",
+        ).forEach { (isLiteRt, label) ->
+            val group = byBackend[isLiteRt].orEmpty()
+                .sortedByDescending { it.modelId in state.downloadedIds }
+            if (group.isNotEmpty()) {
+                Text(
+                    label,
+                    style = KnitTheme.typography.overline,
+                    color = KnitTheme.colors.smoke,
+                    modifier = Modifier.padding(start = 4.dp, top = 6.dp),
+                )
+                group.forEach { spec ->
+                    ModelCard(
+                        spec = spec,
+                        isDownloaded = spec.modelId in state.downloadedIds,
+                        onSelect = { viewModel.selectModel(spec) },
+                        onRequestRemove = { pendingRemoval = spec },
+                    )
+                }
+            }
         }
 
         pendingRemoval?.let { spec ->
@@ -1978,81 +1998,94 @@ private fun McpSection() {
         }
 
         if (enabled) {
-            servers.forEach { server ->
-                val status = statuses.firstOrNull { it.name == server.name }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(server.name, style = KnitTheme.typography.body, color = KnitTheme.colors.ink)
-                        Text(server.url, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
-                        if (server.enabled && status != null) {
+            // ── Connected servers (compact: 2 lines each, no wrapping URLs) ──
+            if (servers.isNotEmpty()) {
+                servers.forEach { server ->
+                    val status = statuses.firstOrNull { it.name == server.name }
+                    val sub = when {
+                        !server.enabled -> "Off"
+                        status?.error != null -> "⚠ ${status.error}"
+                        status != null -> "Connected · ${status.toolCount} tools"
+                        else -> server.url
+                    }
+                    val subColor = when {
+                        status?.error != null && server.enabled -> MaterialTheme.colorScheme.error
+                        status != null && server.enabled -> KnitTheme.colors.plum900
+                        else -> KnitTheme.colors.smoke
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Column(Modifier.weight(1f)) {
                             Text(
-                                if (status.error != null) "⚠ ${status.error}"
-                                else "Connected · ${status.toolCount} tools",
+                                server.name,
+                                style = KnitTheme.typography.body,
+                                color = KnitTheme.colors.ink,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                sub,
                                 style = KnitTheme.typography.caption,
-                                color = if (status.error != null) MaterialTheme.colorScheme.error
-                                else KnitTheme.colors.plum900,
+                                color = subColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         }
+                        Switch(checked = server.enabled, onCheckedChange = { vm.setServerEnabled(server.id, it) })
+                        TextButton(onClick = { vm.removeServer(server.id) }) {
+                            Text("Remove", style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+                        }
                     }
-                    Switch(checked = server.enabled, onCheckedChange = { vm.setServerEnabled(server.id, it) })
-                    KnitOutlinedButton(onClick = { vm.removeServer(server.id) }, label = "Remove")
                 }
+                Spacer(Modifier.height(4.dp))
             }
 
-            // ── Catalog: pick a hosted gateway/registry and connect with one key ──
-            Text(
-                "Add from catalog",
-                style = KnitTheme.typography.body,
-                color = KnitTheme.colors.ink,
-            )
-            Text(
-                "Hosted gateways run the actual integrations (WhatsApp, Instagram, Kite, Slack…) " +
-                    "and expose them over one endpoint. Pick a provider, paste your key.",
-                style = KnitTheme.typography.caption,
-                color = KnitTheme.colors.smoke,
-            )
+            // ── Catalog: collapsed = one row per provider; expands on tap ──
+            Text("Add from catalog", style = KnitTheme.typography.overline, color = KnitTheme.colors.smoke)
             vm.catalog.forEach { entry ->
                 val isOpen = selectedCatalogId == entry.id
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .border(1.dp, KnitTheme.colors.mist, RoundedCornerShape(8.dp))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .border(0.5.dp, KnitTheme.colors.borderDefault, RoundedCornerShape(KnitTheme.radius.sm))
+                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(
-                                "${entry.name}  ·  ${entry.category}",
-                                style = KnitTheme.typography.body,
-                                color = KnitTheme.colors.ink,
-                            )
-                            Text(entry.description, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
+                            Text(entry.name, style = KnitTheme.typography.body, color = KnitTheme.colors.ink, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(entry.category, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
                         }
-                        KnitOutlinedButton(
-                            onClick = {
-                                selectedCatalogId = if (isOpen) null else entry.id
-                                catalogKey = ""; catalogSlug = ""; catalogError = null
-                            },
-                            label = if (isOpen) "Close" else "Connect",
-                        )
+                        TextButton(onClick = {
+                            selectedCatalogId = if (isOpen) null else entry.id
+                            catalogKey = ""; catalogSlug = ""; catalogError = null
+                        }) {
+                            Text(
+                                if (isOpen) "Close" else "Connect",
+                                style = KnitTheme.typography.caption,
+                                color = KnitTheme.colors.brandPrimary,
+                            )
+                        }
                     }
                     if (isOpen) {
+                        Text(entry.description, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
                         Text(entry.helpText, style = KnitTheme.typography.caption, color = KnitTheme.colors.smoke)
-                        TextButton(onClick = {
-                            runCatching {
-                                ctx.startActivity(
-                                    android.content.Intent(
-                                        android.content.Intent.ACTION_VIEW,
-                                        android.net.Uri.parse(entry.helpUrl),
-                                    ),
-                                )
-                            }
-                        }) { Text("Open ${entry.helpUrl}", style = KnitTheme.typography.caption) }
+                        TextButton(
+                            onClick = {
+                                runCatching {
+                                    ctx.startActivity(
+                                        android.content.Intent(
+                                            android.content.Intent.ACTION_VIEW,
+                                            android.net.Uri.parse(entry.helpUrl),
+                                        ),
+                                    )
+                                }
+                            },
+                            contentPadding = PaddingValues(0.dp),
+                        ) { Text("Open ${entry.helpUrl}", style = KnitTheme.typography.caption, color = KnitTheme.colors.brandPrimary) }
                         if (entry.needsSlug) {
                             OutlinedTextField(
                                 value = catalogSlug,
@@ -2088,10 +2121,11 @@ private fun McpSection() {
             }
 
             // ── Manual add (collapsed by default) ──
-            TextButton(onClick = { showManual = !showManual }) {
+            TextButton(onClick = { showManual = !showManual }, contentPadding = PaddingValues(0.dp)) {
                 Text(
                     if (showManual) "Hide manual setup" else "Add manually (any MCP server URL)",
                     style = KnitTheme.typography.caption,
+                    color = KnitTheme.colors.brandPrimary,
                 )
             }
             if (showManual) {
