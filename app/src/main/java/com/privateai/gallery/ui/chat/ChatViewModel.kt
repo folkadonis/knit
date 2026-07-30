@@ -448,6 +448,17 @@ class ChatViewModel @Inject constructor(
                 )
             }
             history[assistantIndex] = history[assistantIndex].copy(content = produced)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e // user cancelled / session switch — not an error
+        } catch (e: Exception) {
+            // A backend that throws (esp. the remote backend on a network
+            // failure) must NOT crash the app. Surface it in the bubble so the
+            // user sees what went wrong (e.g. "can't reach the laptop").
+            val msg = "⚠ ${e.message ?: "Generation failed."}"
+            val existing = history[assistantIndex].content
+            history[assistantIndex] = history[assistantIndex].copy(
+                content = if (existing.isBlank()) msg else "$existing\n\n$msg",
+            )
         } finally {
             val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
             val ttftMs = if (firstTokenAt[0] != 0L) (firstTokenAt[0] - startedAt) / 1_000_000L else null
