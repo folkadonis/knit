@@ -4,6 +4,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -123,11 +124,13 @@ class RemoteInferenceBackend @Inject constructor(
 
     /** Reachability probe used by Settings "Test": returns null on success or a
      *  short error. Hits Ollama's `/api/tags` (cheap, lists local models). */
-    suspend fun testConnection(): String? {
+    suspend fun testConnection(): String? = withContext(Dispatchers.IO) {
+        // MUST run off the main thread — a blocking HttpURLConnection call on
+        // the UI thread throws NetworkOnMainThreadException and crashes the app.
         val cfg = config.current
         val validation = RemoteBackendConfig.validateUrl(cfg.baseUrl)
-        if (validation != null) return validation
-        return try {
+        if (validation != null) return@withContext validation
+        try {
             val conn = (URL("${cfg.baseUrl}/api/tags").openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 8_000
