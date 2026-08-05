@@ -1856,8 +1856,8 @@ private fun DebugSection() {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                KnitOutlinedButton(onClick = { vm.refresh() }, label = "Refresh")
-                KnitOutlinedButton(onClick = { vm.reset() }, label = "Reset counters")
+                KnitOutlinedButton(onClick = { vm.refresh() }, label = "Refresh", modifier = Modifier.weight(1f))
+                KnitOutlinedButton(onClick = { vm.reset() }, label = "Reset counters", modifier = Modifier.weight(1f))
             }
         }
     }
@@ -1905,11 +1905,13 @@ private fun GmailConnectSection() {
                 onClick = { vm.saveClientId(clientIdInput) },
                 enabled = clientIdInput.trim() != savedClientId && clientIdInput.trim().isNotEmpty(),
                 label = "Save Client ID",
+                modifier = Modifier.weight(1f),
             )
             if (hasClientId) {
                 KnitOutlinedButton(
                     onClick = { vm.clearClientId() },
                     label = "Forget",
+                    modifier = Modifier.weight(1f),
                 )
             }
         }
@@ -2270,11 +2272,13 @@ private fun RemoteModelSection() {
                     onClick = { saveError = vm.save(url, model, family, apiKey) },
                     enabled = url.isNotBlank() && model.isNotBlank(),
                     label = "Save",
+                    modifier = Modifier.weight(1f),
                 )
                 KnitOutlinedButton(
                     onClick = { vm.test() },
                     enabled = !testing && s.configured,
                     label = if (testing) "Testing…" else "Test connection",
+                    modifier = Modifier.weight(1f),
                 )
             }
             saveError?.let {
@@ -2436,8 +2440,8 @@ private fun VoiceSection() {
                     Switch(checked = speakReplies, onCheckedChange = { vm.setSpeakReplies(it) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    KnitOutlinedButton(onClick = { vm.testVoice() }, label = "Test voice")
-                    KnitOutlinedButton(onClick = { vm.deleteTts() }, label = "Remove")
+                    KnitOutlinedButton(onClick = { vm.testVoice() }, label = "Test voice", modifier = Modifier.weight(1f))
+                    KnitOutlinedButton(onClick = { vm.deleteTts() }, label = "Remove", modifier = Modifier.weight(1f))
                 }
             }
             ttsDownloading -> {
@@ -2501,11 +2505,15 @@ private fun KnitOutlinedButton(
     onClick: () -> Unit,
     label: String,
     enabled: Boolean = true,
+    // Defaults to full width (single-button rows). Pass Modifier.weight(1f)
+    // when placing two side-by-side in a Row, or the first button eats the
+    // whole width and shoves the second off-screen.
+    modifier: Modifier = Modifier.fillMaxWidth(),
 ) {
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier,
         shape = RoundedCornerShape(KnitTheme.radius.md),
         border = BorderStroke(
             1.dp,
