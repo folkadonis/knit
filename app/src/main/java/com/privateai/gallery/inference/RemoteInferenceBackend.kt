@@ -39,7 +39,6 @@ class RemoteInferenceBackend @Inject constructor(
 ) : InferenceBackend {
 
     @Volatile private var loaded = false
-    private val json = Json { ignoreUnknownKeys = true }
 
     override suspend fun load(modelPath: String, contextLength: Int) {
         // Nothing to load locally — the model lives on the remote server. We
@@ -100,11 +99,9 @@ class RemoteInferenceBackend @Inject constructor(
             conn.inputStream.bufferedReader().use { reader ->
                 while (true) {
                     val line = reader.readLine() ?: break
-                    if (line.isBlank()) continue
-                    val obj = runCatching { json.decodeFromString(JsonObject.serializer(), line) }.getOrNull()
-                        ?: continue
-                    (obj["response"] as? JsonPrimitive)?.content?.let { if (it.isNotEmpty()) emit(it) }
-                    if ((obj["done"] as? JsonPrimitive)?.let { runCatching { it.boolean }.getOrDefault(false) } == true) break
+                    val chunk = parseOllamaLine(line)
+                    if (chunk.text.isNotEmpty()) emit(chunk.text)
+                    if (chunk.done) break
                 }
             }
         } finally {
@@ -116,10 +113,31 @@ class RemoteInferenceBackend @Inject constructor(
         loaded = false
     }
 
+    /** One parsed Ollama stream line: the incremental [text] (may be empty) and
+     *  whether the stream is [done]. */
+    data class OllamaChunk(val text: String, val done: Boolean)
+
     companion object {
         /** Context window advertised to the budgeter and Ollama for the remote
          *  model. A laptop can afford a generous window. */
         const val REMOTE_CONTEXT_TOKENS = 8192
+
+        private val lineJson = Json { ignoreUnknownKeys = true }
+
+        /**
+         * Parses one line of Ollama's `/api/generate` JSONL stream. Pure +
+         * lenient: blank or non-JSON lines yield an empty, not-done chunk (the
+         * stream loop simply continues), so a stray keep-alive can't crash or
+         * end generation early.
+         */
+        fun parseOllamaLine(line: String): OllamaChunk {
+            if (line.isBlank()) return OllamaChunk("", false)
+            val obj = runCatching { lineJson.decodeFromString(JsonObject.serializer(), line) }.getOrNull()
+                ?: return OllamaChunk("", false)
+            val text = (obj["response"] as? JsonPrimitive)?.content ?: ""
+            val done = (obj["done"] as? JsonPrimitive)?.let { runCatching { it.boolean }.getOrDefault(false) } ?: false
+            return OllamaChunk(text, done)
+        }
     }
 
     /** Reachability probe used by Settings "Test": returns null on success or a
